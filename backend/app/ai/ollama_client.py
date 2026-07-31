@@ -30,8 +30,10 @@ class OllamaClient:
     async def check_health(self) -> bool:
         """Return True if Ollama is reachable."""
         try:
+            # Some Ollama deployments do not return 200 on the root path.
+            # Check a known API endpoint that lists models instead.
             async with self._client() as client:
-                resp = await client.get("/")
+                resp = await client.get("/api/tags")
                 return resp.status_code == 200
         except Exception:
             return False
