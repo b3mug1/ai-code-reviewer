@@ -1,0 +1,174 @@
+services:
+  # ─────────────────── Database ───────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai_reviewer_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reviewer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reviewerpass}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_reviewer}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reviewer}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reviewer_net
+
+  # ─────────────────── Redis ───────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: ai_reviewer_redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redispass}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redispass}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reviewer_net
+
+  # ─────────────────── RabbitMQ ───────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: ai_reviewer_rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-reviewer}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-reviewerpass}
+      RABBITMQ_DEFAULT_VHOST: /
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    networks:
+      - reviewer_net
+
+  # ─────────────────── Backend API ───────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai_reviewer_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-reviewer}:${POSTGRES_PASSWORD:-reviewerpass}@postgres:5432/${POSTGRES_DB:-ai_reviewer}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER:-reviewer}:${RABBITMQ_PASSWORD:-reviewerpass}@rabbitmq:5672/
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/1
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    volumes:
+      - uploads_data:/app/uploads
+      - reports_data:/app/reports
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - reviewer_net
+
+  # ─────────────────── Celery Worker ───────────────────
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai_reviewer_worker
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2 -Q analysis,reports
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-reviewer}:${POSTGRES_PASSWORD:-reviewerpass}@postgres:5432/${POSTGRES_DB:-ai_reviewer}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER:-reviewer}:${RABBITMQ_PASSWORD:-reviewerpass}@rabbitmq:5672/
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/1
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    volumes:
+      - uploads_data:/app/uploads
+      - reports_data:/app/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - reviewer_net
+
+  # ─────────────────── Celery Flower Monitor ───────────────────
+  flower:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai_reviewer_flower
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app flower --port=5555
+    env_file:
+      - .env
+    environment:
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER:-reviewer}:${RABBITMQ_PASSWORD:-reviewerpass}@rabbitmq:5672/
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/1
+    ports:
+      - "5555:5555"
+    depends_on:
+      - rabbitmq
+      - redis
+    networks:
+      - reviewer_net
+
+  # ─────────────────── Frontend ───────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    container_name: ai_reviewer_frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - backend
+    networks:
+      - reviewer_net
+
+networks:
+  reviewer_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  uploads_data:
+  reports_data:
