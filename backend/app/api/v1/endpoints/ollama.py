@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Query
+
+from app.core.dependencies import DBSession, CurrentUser
+from app.schemas.ollama import OllamaStatusResponse, SettingsResponse, SettingsUpdate
+from app.services.ollama_service import OllamaService
+
+router = APIRouter(prefix="/ollama", tags=["Ollama"])
+
+
+@router.get("/status", response_model=OllamaStatusResponse)
+async def get_ollama_status(
+    current_user: CurrentUser,
+    base_url: str | None = Query(default=None, description="Override Ollama base URL"),
+):
+    """Check Ollama availability and list installed models."""
+    svc = OllamaService()
+    return await svc.get_status(base_url)
+
+
+@router.get("/models", response_model=list)
+async def list_models(current_user: CurrentUser):
+    """List all installed Ollama models."""
+    svc = OllamaService()
+    return await svc.list_models()
