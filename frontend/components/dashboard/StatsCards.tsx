@@ -6,6 +6,7 @@ import {
   Shield, Zap, Building2, Wrench, GitMerge, BookOpen,
   Bug, AlertTriangle, TrendingUp, Clock, FileCode2, Target
 } from "lucide-react";
+import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 
 interface StatCard {
   title: string;
@@ -52,32 +53,44 @@ function ScoreCard({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.4 }}
-      className="bg-card rounded-xl border border-border p-5 hover:shadow-lg transition-all duration-300 hover:border-primary/30 group"
+      className="neu-card p-5 hover:-translate-y-1 transition-all duration-300 group flex items-center gap-4"
     >
-      <div className="flex items-start justify-between mb-4">
-        <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors")}>
-          <Icon className="w-5 h-5 text-primary" />
+      <div className="relative w-16 h-16 flex-shrink-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={[
+                { value: s },
+                { value: 100 - s }
+              ]}
+              cx="50%"
+              cy="50%"
+              innerRadius="70%"
+              outerRadius="100%"
+              startAngle={90}
+              endAngle={-270}
+              dataKey="value"
+              stroke="none"
+            >
+              <Cell fill={s > 80 ? "#22c55e" : s > 60 ? "#eab308" : "#ef4444"} />
+              <Cell fill="var(--muted)" opacity={0.2} />
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="absolute inset-0 flex items-center justify-center flex-col">
+          <span className="text-sm font-bold text-foreground">{score !== null ? Math.round(s) : "-"}</span>
         </div>
-        <div className="text-right">
-          <div className={cn("text-2xl font-bold", color)}>
-            {score !== null ? `${Math.round(s)}` : "—"}
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1">
+          <div className="w-6 h-6 rounded-md flex items-center justify-center bg-primary/10 text-primary">
+            <Icon className="w-3.5 h-3.5" />
           </div>
-          <div className="text-xs text-muted-foreground">/100</div>
+          <p className="text-sm font-semibold text-foreground truncate">{title}</p>
         </div>
+        <p className={cn("text-xs font-medium", color)}>{scoreLabel(s)}</p>
       </div>
-
-      {/* Score bar */}
-      <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-3">
-        <motion.div
-          className={cn("h-full rounded-full", getScoreBg(s))}
-          initial={{ width: 0 }}
-          animate={{ width: `${s}%` }}
-          transition={{ delay: delay + 0.2, duration: 0.6, ease: "easeOut" }}
-        />
-      </div>
-
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className={cn("text-xs mt-0.5", color)}>{scoreLabel(s)}</p>
     </motion.div>
   );
 }
@@ -99,21 +112,46 @@ export function StatsCards({ review }: StatsCardsProps) {
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-gradient-to-br from-primary/10 to-primary/5 rounded-2xl border border-primary/20 p-6"
+          className="neu-card p-8 flex flex-col md:flex-row items-center justify-between gap-6"
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-muted-foreground mb-1">Overall Score</p>
-              <div className="flex items-end gap-2">
-                <span className={cn("text-5xl font-bold", getScoreColor(review.overall_score))}>
+          <div className="flex items-center gap-8">
+            <div className="relative w-32 h-32 neu-circle p-2">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { value: review.overall_score },
+                      { value: 100 - review.overall_score }
+                    ]}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius="75%"
+                    outerRadius="100%"
+                    startAngle={90}
+                    endAngle={-270}
+                    dataKey="value"
+                    stroke="none"
+                  >
+                    <Cell fill={review.overall_score > 80 ? "#22c55e" : review.overall_score > 60 ? "#eab308" : "#ef4444"} />
+                    <Cell fill="var(--muted)" opacity={0.2} />
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className={cn("text-3xl font-bold", getScoreColor(review.overall_score))}>
                   {Math.round(review.overall_score)}
                 </span>
-                <span className="text-2xl text-muted-foreground mb-1">/100</span>
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Score</span>
               </div>
-              <p className={cn("text-sm font-medium mt-1", getScoreColor(review.overall_score))}>
+            </div>
+
+            <div>
+              <p className="text-sm text-muted-foreground mb-1 font-medium uppercase tracking-wider">Overall Health</p>
+              <p className={cn("text-lg font-bold mt-1", getScoreColor(review.overall_score))}>
                 {scoreLabel(review.overall_score)}
               </p>
             </div>
+          </div>
             <div className="text-right space-y-3">
               <div className="flex items-center gap-2 justify-end">
                 <Bug className="w-4 h-4 text-muted-foreground" />

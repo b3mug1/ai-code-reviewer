@@ -105,7 +105,7 @@ export default function ReviewDetailPage() {
       </button>
 
       {/* Header & Export Actions */}
-      <div className="bg-card border border-border rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+      <div className="neu-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold text-foreground">AI Code Review</h1>
@@ -181,10 +181,10 @@ export default function ReviewDetailPage() {
                     <button
                       key={sev}
                       onClick={() => toggleSeverity(sev)}
-                      className={`text-xs px-2.5 py-1 rounded-lg border uppercase tracking-wider font-semibold transition-all ${
+                      className={`text-xs px-3 py-1.5 rounded-lg uppercase tracking-wider font-semibold transition-all ${
                         active
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          ? "neu-pressed text-primary border-primary/20"
+                          : "neu-card text-muted-foreground hover:text-foreground border-transparent"
                       }`}
                     >
                       {sev} ({count})
@@ -195,7 +195,7 @@ export default function ReviewDetailPage() {
             </div>
 
             {findings.length === 0 ? (
-              <div className="bg-card border border-border rounded-xl p-8 text-center text-muted-foreground">
+              <div className="neu-card rounded-xl p-8 text-center text-muted-foreground">
                 <CheckCircle2 className="w-8 h-8 text-green-500 mx-auto mb-2" />
                 <p className="text-sm font-medium">No findings match the selected filters.</p>
               </div>
