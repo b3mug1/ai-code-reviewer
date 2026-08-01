@@ -6,7 +6,7 @@ from app.models.project import Project
 from app.models.repository import Repository
 from app.models.review import Review
 from app.models.review_history import ReviewHistory
-from app.models.settings import Settings
+from app.models.settings import UserSettings
 from app.models.user import User
 
 __all__ = [
@@ -18,6 +18,6 @@ __all__ = [
     "Repository",
     "Review",
     "ReviewHistory",
-    "Settings",
+    "UserSettings",
     "User",
 ]
