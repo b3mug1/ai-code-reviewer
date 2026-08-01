@@ -3,6 +3,7 @@ from __future__ import annotations
 from celery import Celery
 
 from app.core.config import settings
+import app.models  # noqa: F401
 
 celery_app = Celery(
     "ai_reviewer",
