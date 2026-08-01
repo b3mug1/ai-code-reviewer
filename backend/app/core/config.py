@@ -46,10 +46,13 @@ class Settings(BaseSettings):
     CELERY_ACCEPT_CONTENT: List[str] = ["json"]
     CELERY_TIMEZONE: str = "UTC"
 
-    # ── Ollama ─────────────────────────────────────────────────
+    # ── Ollama ─────────────────────────────────────────────
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_TIMEOUT: int = 300
+    OLLAMA_TIMEOUT: int = 120
     OLLAMA_DEFAULT_MODEL: str = "qwen2.5:7b"
+
+    # ── Analysis Concurrency ───────────────────────────────
+    ANALYSIS_CONCURRENCY: int = 4  # Max parallel Ollama calls
 
     # ── Storage ────────────────────────────────────────────────
     UPLOAD_DIR: Path = Path("/app/uploads")
