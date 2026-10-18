@@ -14,6 +14,7 @@ export default function DashboardLayout({
   const { isAuthenticated, fetchMe } = useAuthStore();
   const router = useRouter();
   const [checking, setChecking] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const init = async () => {
@@ -41,10 +42,10 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-background flex">
-      <Sidebar />
-      <div className="flex-1 ml-64 flex flex-col min-w-0">
-        <TopBar />
-        <main className="flex-1 p-6 overflow-y-auto">{children}</main>
+      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <div className="flex min-w-0 flex-1 flex-col lg:ml-64">
+        <TopBar onMenu={() => setMenuOpen(true)} />
+        <main className="flex-1 px-5 py-7 sm:px-8 sm:py-9">{children}</main>
       </div>
     </div>
   );

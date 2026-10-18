@@ -2,8 +2,7 @@
 
 import {
   RadarChart, PolarGrid, PolarAngleAxis, Radar,
-  ResponsiveContainer, RadialBarChart, RadialBar,
-  BarChart, Bar, XAxis, YAxis, Tooltip, Cell,
+  ResponsiveContainer, Tooltip, Cell,
   PieChart, Pie, Legend,
 } from "recharts";
 import { motion } from "framer-motion";
