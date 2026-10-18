@@ -5,20 +5,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.rate_limit import limiter
 from app.core.exceptions import AppException
 from app.db.init_db import init_db
 
 logger = structlog.get_logger(__name__)
-
-# ── Rate limiter ──────────────────────────────────────────────────────────
-limiter = Limiter(key_func=get_remote_address, default_limits=[f"{settings.RATE_LIMIT_PER_MINUTE}/minute"])
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,7 +29,7 @@ async def lifespan(app: FastAPI):
 # ── FastAPI app ───────────────────────────────────────────────────────────
 app = FastAPI(
     title="AI Code Reviewer",
-    description="Analyze source code repositories using locally-running Ollama models.",
+    description="Analyze source code repositories using AI models through Token Harbor.",
     version="1.0.0",
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -51,6 +48,7 @@ app.add_middleware(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 
 # ── Exception handlers ────────────────────────────────────────────────────
@@ -71,7 +69,7 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
     logger.error("Unhandled exception", error=str(exc), path=str(request.url))
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"error": "Internal server error", "detail": str(exc) if settings.DEBUG else None},
+        content={"error": "Internal server error", "detail": str(exc) if settings.APP_DEBUG else None},
     )
 
 
