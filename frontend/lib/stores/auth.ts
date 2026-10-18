@@ -1,6 +1,5 @@
 "use client";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type { User } from "@/types";
 import { authApi } from "@/lib/api/auth";
 
@@ -15,8 +14,7 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
+    (set) => ({
       user: null,
       isAuthenticated: false,
       isLoading: false,
@@ -47,7 +45,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        authApi.logout();
+        void authApi.logout().catch(() => undefined);
         set({ user: null, isAuthenticated: false });
       },
 
@@ -59,13 +57,5 @@ export const useAuthStore = create<AuthState>()(
           set({ user: null, isAuthenticated: false });
         }
       },
-    }),
-    {
-      name: "auth-storage",
-      partialize: (state) => ({
-        user: state.user,
-        isAuthenticated: state.isAuthenticated,
-      }),
-    }
-  )
+    })
 );
