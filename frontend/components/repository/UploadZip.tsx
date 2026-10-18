@@ -7,6 +7,7 @@ import { Upload, FileArchive, X, CheckCircle2, AlertCircle } from "lucide-react"
 import { cn, formatBytes } from "@/lib/utils";
 import { repositoriesApi } from "@/lib/api/repositories";
 import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/lib/api/client";
 
 interface UploadZipProps {
   projectId: string;
@@ -48,8 +49,8 @@ export function UploadZip({ projectId, onSuccess }: UploadZipProps) {
       setDone(true);
       toast.success("Repository uploaded successfully!");
       onSuccess?.(repo.id);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Upload failed");
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, "Upload failed"));
       toast.error("Upload failed");
     } finally {
       setUploading(false);

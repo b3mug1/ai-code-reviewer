@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  FolderGit2, GitBranch, Upload, Github, Plus, Trash2, ArrowLeft, Play, FileCode
+import { GitBranch, Upload, Github, Trash2, ArrowLeft
 } from "lucide-react";
 import { projectsApi } from "@/lib/api/projects";
 import { repositoriesApi } from "@/lib/api/repositories";
@@ -12,6 +11,7 @@ import { UploadZip } from "@/components/repository/UploadZip";
 import type { Project, Repository } from "@/types";
 import { formatDate, formatBytes } from "@/lib/utils";
 import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/lib/api/client";
 
 export default function ProjectDetailPage() {
   const params = useParams();
@@ -29,7 +29,7 @@ export default function ProjectDetailPage() {
   const [ghName, setGhName] = useState("");
   const [ghLoading, setGhLoading] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const [proj, repos] = await Promise.all([
         projectsApi.get(id),
@@ -42,11 +42,11 @@ export default function ProjectDetailPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    if (id) loadData();
-  }, [id]);
+    if (id) void loadData();
+  }, [id, loadData]);
 
   const handleConnectGithub = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,8 +65,8 @@ export default function ProjectDetailPage() {
       setGhName("");
       setActiveTab("repos");
       loadData();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to connect GitHub repository");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to connect GitHub repository"));
     } finally {
       setGhLoading(false);
     }

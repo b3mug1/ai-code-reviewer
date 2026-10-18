@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { GitBranch, Calendar, FileCode, Play } from "lucide-react";
+import { GitBranch, FileCode, Play } from "lucide-react";
 import { repositoriesApi } from "@/lib/api/repositories";
 import { projectsApi } from "@/lib/api/projects";
-import type { Repository, Project } from "@/types";
-import { formatDate, formatBytes } from "@/lib/utils";
+import type { Repository } from "@/types";
+import { formatBytes } from "@/lib/utils";
 import toast from "react-hot-toast";
 
 export default function RepositoriesPage() {

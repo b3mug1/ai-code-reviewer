@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FolderGit2, Plus, ArrowRight, Trash2, Calendar } from "lucide-react";
+import { FolderGit2, Plus, Trash2, Calendar } from "lucide-react";
 import { projectsApi } from "@/lib/api/projects";
 import type { Project } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -12,7 +12,7 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadProjects = async () => {
+  const loadProjects = useCallback(async () => {
     try {
       const res = await projectsApi.list();
       setProjects(res.items);
@@ -21,11 +21,11 @@ export default function ProjectsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadProjects();
-  }, []);
+    void loadProjects();
+  }, [loadProjects]);
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -70,7 +70,7 @@ export default function ProjectsPage() {
           <FolderGit2 className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
           <h3 className="text-base font-semibold text-foreground">No Projects Yet</h3>
           <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Create a project to start analyzing repositories using local Ollama models.
+            Create a project to start analyzing repositories using Token Harbor models.
           </p>
           <Link
             href="/projects/new"

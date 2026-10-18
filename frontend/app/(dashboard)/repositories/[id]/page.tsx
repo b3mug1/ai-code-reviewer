@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Play, ArrowLeft, FileCode2, RefreshCw } from "lucide-react";
@@ -10,6 +10,17 @@ import { FileTree } from "@/components/repository/FileTree";
 import { CodeViewer } from "@/components/repository/CodeViewer";
 import type { Repository, FileTreeNode, FileContent, Finding } from "@/types";
 import toast from "react-hot-toast";
+
+function findFirstFileNode(nodes: FileTreeNode[]): FileTreeNode | null {
+  for (const node of nodes) {
+    if (node.type === "file") return node;
+    if (node.children) {
+      const found = findFirstFileNode(node.children);
+      if (found) return found;
+    }
+  }
+  return null;
+}
 
 export default function RepositoryExplorerPage() {
   const params = useParams();
@@ -22,6 +33,28 @@ export default function RepositoryExplorerPage() {
   const [fileFindings, setFileFindings] = useState<Finding[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
+
+  const handleSelectFile = useCallback(async (node: FileTreeNode) => {
+    setLoadingFile(true);
+    setFileFindings([]);
+    try {
+      const content = await repositoriesApi.getFileContent(repoId, node.id);
+      setSelectedFile(content);
+
+      const reviews = await reviewsApi.list({ repository_id: repoId, size: 1 });
+      if (reviews.length > 0 && reviews[0].status === "completed") {
+        const findingsData = await reviewsApi.getFindings(reviews[0].id, {
+          file_path: node.path,
+          size: 100,
+        });
+        setFileFindings(findingsData.items);
+      }
+    } catch {
+      toast.error(`Failed to load content for ${node.name}`);
+    } finally {
+      setLoadingFile(false);
+    }
+  }, [repoId]);
 
   useEffect(() => {
     const loadRepo = async () => {
@@ -36,7 +69,7 @@ export default function RepositoryExplorerPage() {
         // Auto-select first file if available
         const firstFile = findFirstFileNode(tree);
         if (firstFile) {
-          handleSelectFile(firstFile);
+          void handleSelectFile(firstFile);
         }
       } catch {
         toast.error("Failed to load repository data");
@@ -44,41 +77,8 @@ export default function RepositoryExplorerPage() {
         setLoading(false);
       }
     };
-    if (repoId) loadRepo();
-  }, [repoId]);
-
-  const findFirstFileNode = (nodes: FileTreeNode[]): FileTreeNode | null => {
-    for (const node of nodes) {
-      if (node.type === "file") return node;
-      if (node.children) {
-        const found = findFirstFileNode(node.children);
-        if (found) return found;
-      }
-    }
-    return null;
-  };
-
-  const handleSelectFile = async (node: FileTreeNode) => {
-    setLoadingFile(true);
-    try {
-      const content = await repositoriesApi.getFileContent(repoId, node.id);
-      setSelectedFile(content);
-
-      // Fetch findings for this repo/file
-      const reviews = await reviewsApi.list({ repository_id: repoId, size: 1 });
-      if (reviews.length > 0 && reviews[0].status === "completed") {
-        const findingsData = await reviewsApi.getFindings(reviews[0].id, {
-          file_path: node.path,
-          size: 100,
-        });
-        setFileFindings(findingsData.items);
-      }
-    } catch {
-      toast.error(`Failed to load content for ${node.name}`);
-    } finally {
-      setLoadingFile(false);
-    }
-  };
+    if (repoId) void loadRepo();
+  }, [repoId, handleSelectFile]);
 
   if (loading) {
     return (
