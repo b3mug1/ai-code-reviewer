@@ -1,19 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, FolderGit2, Search, Settings,
-  Code2, GitBranch, Activity, LogOut,
+  GitBranch, Activity, LogOut, Anchor, ArrowUpRight, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/stores/auth";
-import { useRouter } from "next/navigation";
-import { OllamaStatus } from "@/components/common/OllamaStatus";
+import { AIProviderStatus } from "@/components/common/AIProviderStatus";
 
 const navItems = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: FolderGit2 },
   { href: "/repositories", label: "Repositories", icon: GitBranch },
   { href: "/reviews", label: "Reviews", icon: Activity },
@@ -21,142 +19,76 @@ const navItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-// SVG dot-grid background
-const DOT_GRID_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='rgba(255,255,255,0.05)'/%3E%3C/svg%3E")`;
-
-export function Sidebar() {
+export function Sidebar({ open = false, onClose }: { open?: boolean; onClose?: () => void }) {
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
   const router = useRouter();
 
   const handleLogout = () => {
     logout();
+    onClose?.();
     router.push("/login");
   };
 
   return (
-    <aside
-      className="flex flex-col w-64 h-screen fixed left-0 top-0 z-40 overflow-hidden"
-      style={{
-        background: "rgba(0, 0, 0, 0.97)",
-        borderRight: "1px solid rgba(255, 255, 255, 0.06)",
-        backgroundImage: DOT_GRID_BG,
-      }}
-    >
-      {/* Ambient top glow */}
-      <div
-        className="absolute -top-32 -left-16 w-80 h-80 rounded-full pointer-events-none"
-        style={{
-          background: "radial-gradient(circle, rgba(0,229,255,0.06) 0%, transparent 70%)",
-          filter: "blur(40px)",
-        }}
-      />
-      {/* Ambient bottom glow */}
-      <div
-        className="absolute -bottom-20 -right-10 w-56 h-56 rounded-full pointer-events-none"
-        style={{
-          background: "radial-gradient(circle, rgba(124,58,237,0.07) 0%, transparent 70%)",
-          filter: "blur(40px)",
-        }}
-      />
-
-      {/* ── Logo ── */}
-      <div
-        className="relative flex items-center gap-3 px-5 py-[18px]"
-        style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
-      >
-        <div
-          className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-          style={{
-            background: "linear-gradient(135deg, rgba(0,229,255,0.15), rgba(124,58,237,0.15))",
-            border: "1px solid rgba(0,229,255,0.35)",
-            boxShadow: "0 0 16px rgba(0,229,255,0.2), inset 0 1px 0 rgba(255,255,255,0.1)",
-          }}
-        >
-          <Code2 className="w-4.5 h-4.5" style={{ color: "#00e5ff" }} />
+    <>
+      {open && <button aria-label="Close navigation" className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={onClose} />}
+      <aside className={cn(
+        "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[#172a2b] text-[#edf0e8] transition-transform duration-200 lg:translate-x-0",
+        open ? "translate-x-0" : "-translate-x-full"
+      )}>
+        <div className="flex h-20 items-center justify-between border-b border-white/10 px-6">
+          <Link href="/" onClick={onClose} className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#92ceb8] text-[#17332f]">
+              <Anchor className="h-5 w-5" strokeWidth={2.3} />
+            </span>
+            <span className="leading-tight">
+              <strong className="block text-[17px] font-semibold tracking-tight">TokenHarbor</strong>
+              <span className="block text-[10px] uppercase tracking-[.22em] text-[#9fb5ad]">Code intelligence</span>
+            </span>
+          </Link>
+          <button aria-label="Close navigation" onClick={onClose} className="rounded-lg p-2 text-[#9fb5ad] hover:bg-white/10 lg:hidden">
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <div>
-          <h1 className="text-sm font-bold gradient-text tracking-wide">AI Reviewer</h1>
-          <p className="text-[9px] tracking-[0.15em] uppercase" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Code Analysis
-          </p>
+
+        <div className="px-4 pt-7">
+          <p className="px-3 pb-3 text-[10px] font-semibold uppercase tracking-[.2em] text-[#78938b]">Workspace</p>
+          <nav className="space-y-1">
+            {navItems.map(({ href, label, icon: Icon }) => {
+              const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              return (
+                <Link key={href} href={href} onClick={onClose} className={cn("nav-link", active && "active")} aria-current={active ? "page" : undefined}>
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                  <span>{label}</span>
+                  {active && <ArrowUpRight className="ml-auto h-3.5 w-3.5 opacity-60" />}
+                </Link>
+              );
+            })}
+          </nav>
         </div>
-      </div>
 
-      {/* ── Ollama status ── */}
-      <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-        <OllamaStatus compact />
-      </div>
-
-      {/* ── Navigation ── */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-        {navItems.map((item) => {
-          const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          const Icon = item.icon;
-          return (
-            <Link key={item.href} href={item.href}>
-              <motion.div
-                whileHover={{ x: 3 }}
-                whileTap={{ scale: 0.97 }}
-                className={cn("nav-link", isActive && "active")}
-              >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                <span className="font-medium">{item.label}</span>
-                {isActive && (
-                  <motion.div
-                    layoutId="nav-active-dot"
-                    className="ml-auto w-1.5 h-1.5 rounded-full"
-                    style={{
-                      background: "#00e5ff",
-                      boxShadow: "0 0 8px #00e5ff, 0 0 16px rgba(0,229,255,0.5)",
-                    }}
-                  />
-                )}
-              </motion.div>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* ── User section ── */}
-      <div style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }} className="p-4 space-y-3">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-            style={{
-              background: "linear-gradient(135deg, rgba(0,229,255,0.2), rgba(124,58,237,0.2))",
-              border: "1px solid rgba(0,229,255,0.25)",
-              color: "#00e5ff",
-            }}
-          >
-            {user?.email?.[0]?.toUpperCase() || "U"}
+        <div className="mt-auto space-y-4 px-4 pb-5">
+          <div className="rounded-xl border border-white/10 bg-white/[.045] p-3.5">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[#89a89d]">AI connection</p>
+            <AIProviderStatus compact />
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate">
-              {user?.full_name || user?.email || "User"}
-            </p>
-            <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.3)" }}>
-              {user?.email}
-            </p>
+          <div className="border-t border-white/10 pt-4">
+            <div className="flex items-center gap-3 px-1">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#31504a] text-sm font-semibold text-[#d4efe1]">
+                {user?.email?.[0]?.toUpperCase() || "U"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user?.full_name || user?.email || "User"}</p>
+                <p className="truncate text-[11px] text-[#9fb5ad]">{user?.email}</p>
+              </div>
+              <button onClick={handleLogout} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-[#9fb5ad] transition-colors hover:bg-white/10 hover:text-white">
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-xl transition-all duration-200 group"
-          style={{ color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.02)" }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = "#ef4444";
-            e.currentTarget.style.background = "rgba(239,68,68,0.07)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = "rgba(255,255,255,0.35)";
-            e.currentTarget.style.background = "rgba(255,255,255,0.02)";
-          }}
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          Sign out
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

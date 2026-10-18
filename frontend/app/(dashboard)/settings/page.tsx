@@ -2,16 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { Settings, Cpu, Sun, Moon, Monitor, RefreshCw, CheckCircle2 } from "lucide-react";
-import { settingsApi, ollamaApi } from "@/lib/api/ollama";
-import type { UserSettings, OllamaModel } from "@/types";
+import { Cpu, Sun, Moon, Monitor, RefreshCw } from "lucide-react";
+import { settingsApi, aiApi } from "@/lib/api/ai";
+import type { AIModel, UserSettings } from "@/types";
 import toast from "react-hot-toast";
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
-  const [settings, setSettings] = useState<UserSettings | null>(null);
-  const [models, setModels] = useState<OllamaModel[]>([]);
-  const [ollamaUrl, setOllamaUrl] = useState("http://localhost:11434");
+  const [models, setModels] = useState<AIModel[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -21,13 +19,12 @@ export default function SettingsPage() {
     const loadSettings = async () => {
       try {
         const s = await settingsApi.get();
-        setSettings(s);
-        setOllamaUrl(s.ollama_url);
         setDefaultModel(s.default_model || "");
 
-        const status = await ollamaApi.getStatus(s.ollama_url);
+        const status = await aiApi.getStatus();
         if (status.available) {
           setModels(status.models);
+          if (!s.default_model) setDefaultModel(status.default_model);
         }
       } catch {
         toast.error("Failed to load settings");
@@ -40,17 +37,17 @@ export default function SettingsPage() {
     setTesting(true);
     setTestResult(null);
     try {
-      const status = await ollamaApi.getStatus(ollamaUrl);
+      const status = await aiApi.getStatus();
       if (status.available) {
         setModels(status.models);
-        setTestResult(`Successfully connected! ${status.models.length} local model(s) available.`);
-        toast.success("Ollama connection successful");
+        setTestResult(`Connected. ${status.models.length} Token Harbor model(s) available.`);
+        toast.success("Token Harbor connection successful");
       } else {
-        setTestResult("Ollama is not responding at this URL.");
-        toast.error("Ollama connection failed");
+        setTestResult(status.error || "Token Harbor is unavailable.");
+        toast.error("Token Harbor connection failed");
       }
     } catch {
-      setTestResult("Failed to reach Ollama host.");
+      setTestResult("Failed to reach Token Harbor.");
       toast.error("Connection failed");
     } finally {
       setTesting(false);
@@ -61,12 +58,10 @@ export default function SettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const updated = await settingsApi.update({
-        theme: theme as any,
-        ollama_url: ollamaUrl.trim(),
+      await settingsApi.update({
+        theme: (theme === "light" || theme === "dark" ? theme : "system") as UserSettings["theme"],
         default_model: defaultModel.trim() || undefined,
       });
-      setSettings(updated);
       toast.success("Settings saved successfully!");
     } catch {
       toast.error("Failed to save settings");
@@ -80,7 +75,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-xl font-bold text-foreground">Settings</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Configure Ollama connection, theme, and default AI preferences
+          Configure Token Harbor model preferences and theme
         </p>
       </div>
 
@@ -114,26 +109,19 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Ollama Configuration */}
+        {/* Token Harbor Configuration */}
         <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-sm">
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <Cpu className="w-4 h-4 text-primary" />
-            Ollama AI Engine
+            Token Harbor AI
           </h3>
 
           <div>
-            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1.5">
-              Ollama Base URL
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="url"
-                required
-                value={ollamaUrl}
-                onChange={(e) => setOllamaUrl(e.target.value)}
-                placeholder="http://localhost:11434"
-                className="flex-1 px-4 py-2.5 bg-muted/30 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all font-mono"
-              />
+            <p className="text-sm text-muted-foreground">
+              API key is read by the backend from <code className="font-mono text-foreground">TOKENHARBOR_API_KEY</code>.
+              Add it to the server environment or <code className="font-mono text-foreground">.env</code>; it is never sent to the browser.
+            </p>
+            <div className="mt-3 flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleTestConnection}
@@ -170,7 +158,7 @@ export default function SettingsPage() {
                 type="text"
                 value={defaultModel}
                 onChange={(e) => setDefaultModel(e.target.value)}
-                placeholder="e.g. qwen2.5:7b"
+                placeholder="e.g. apex"
                 className="w-full px-4 py-2.5 bg-muted/30 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all font-mono"
               />
             )}

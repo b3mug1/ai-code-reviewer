@@ -8,15 +8,15 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: {
-    default: "AI Code Reviewer",
-    template: "%s | AI Code Reviewer",
+    default: "TokenHarbor | Code Review",
+    template: "%s | TokenHarbor",
   },
   description:
-    "Analyze source code repositories using locally-running Ollama AI models. Get detailed code quality, security, and architecture insights.",
-  keywords: ["code review", "AI", "Ollama", "code quality", "security analysis"],
+    "Analyze source code repositories using AI models through Token Harbor. Get detailed code quality, security, and architecture insights.",
+  keywords: ["code review", "AI", "Token Harbor", "code quality", "security analysis"],
   openGraph: {
-    title: "AI Code Reviewer",
-    description: "AI-powered code review using local Ollama models",
+    title: "TokenHarbor Code Review",
+    description: "AI-powered code review using Token Harbor models",
     type: "website",
   },
 };
@@ -31,7 +31,8 @@ export default function RootLayout({
       <body className={`${inter.variable} font-sans antialiased`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
+          defaultTheme="light"
+          storageKey="tokenharbor-theme"
           enableSystem
           disableTransitionOnChange
         >

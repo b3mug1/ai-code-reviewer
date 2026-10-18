@@ -10,7 +10,6 @@ export interface User {
 
 export interface TokenResponse {
   access_token: string;
-  refresh_token: string;
   token_type: string;
 }
 
@@ -155,19 +154,17 @@ export interface FindingListResponse {
   stats: FindingStats | null;
 }
 
-// ─── Ollama ─────────────────────────────────────────────────────────────
+// ─── AI provider ────────────────────────────────────────────────────────
 
-export interface OllamaModel {
+export interface AIModel {
   name: string;
-  size: number | null;
-  modified_at: string | null;
-  digest: string | null;
 }
 
-export interface OllamaStatus {
+export interface AIProviderStatus {
   available: boolean;
-  base_url: string;
-  models: OllamaModel[];
+  provider: string;
+  default_model: string;
+  models: AIModel[];
   error: string | null;
 }
 
@@ -175,7 +172,6 @@ export interface OllamaStatus {
 
 export interface UserSettings {
   theme: "light" | "dark" | "system";
-  ollama_url: string;
   default_model: string | null;
   language: string;
 }
