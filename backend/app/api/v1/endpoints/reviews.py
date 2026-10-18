@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import asyncio
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse
 
 from app.core.dependencies import DBSession, CurrentUser
@@ -13,14 +14,16 @@ from app.schemas.finding import FindingFilter, FindingListResponse
 from app.schemas.review import ReviewCreate, ReviewProgressResponse, ReviewResponse
 from app.services.review_service import ReviewService
 from app.utils.report_generator import save_report
+from app.core.rate_limit import limiter
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
 
 @router.post("", response_model=ReviewResponse, status_code=201)
-async def create_review(data: ReviewCreate, current_user: CurrentUser, db: DBSession):
+@limiter.limit("10/minute")
+async def create_review(request: Request, data: ReviewCreate, current_user: CurrentUser, db: DBSession):
     """Start a new AI review (dispatches Celery task)."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     review = await svc.create_review(data)
     return ReviewResponse.model_validate(review)
 
@@ -34,7 +37,7 @@ async def list_reviews(
     size: int = Query(default=20, ge=1, le=100),
 ):
     """List reviews — optionally filtered by repository."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     skip = (page - 1) * size
     if repository_id:
         reviews = await svc.get_repo_reviews(repository_id, skip=skip, limit=size)
@@ -46,7 +49,7 @@ async def list_reviews(
 @router.get("/{review_id}", response_model=ReviewResponse)
 async def get_review(review_id: UUID, current_user: CurrentUser, db: DBSession):
     """Get review details including scores."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     review = await svc.get_by_id(review_id)
     return ReviewResponse.model_validate(review)
 
@@ -54,7 +57,7 @@ async def get_review(review_id: UUID, current_user: CurrentUser, db: DBSession):
 @router.get("/{review_id}/progress", response_model=ReviewProgressResponse)
 async def get_progress(review_id: UUID, current_user: CurrentUser, db: DBSession):
     """Poll review progress (0-100%)."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     return await svc.get_progress(review_id)
 
 
@@ -70,7 +73,7 @@ async def get_findings(
     size: int = Query(default=50, ge=1, le=200),
 ):
     """Get findings for a review with filtering."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     filter = FindingFilter(
         severity=severity,
         category=category,
@@ -84,7 +87,7 @@ async def get_findings(
 @router.post("/{review_id}/cancel", response_model=ReviewResponse)
 async def cancel_review(review_id: UUID, current_user: CurrentUser, db: DBSession):
     """Cancel a running review."""
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     review = await svc.cancel_review(review_id)
     return ReviewResponse.model_validate(review)
 
@@ -100,7 +103,7 @@ async def download_report(
     if format not in ("pdf", "markdown", "json"):
         raise NotFoundException("Format must be one of: pdf, markdown, json")
 
-    svc = ReviewService(db)
+    svc = ReviewService(db, current_user.id)
     data = await svc.get_report_data(review_id)
 
     ext_map = {"pdf": "pdf", "markdown": "md", "json": "json"}
@@ -110,7 +113,7 @@ async def download_report(
         "json": "application/json",
     }
 
-    path = save_report(data, str(review_id), format=format)
+    path = await asyncio.to_thread(save_report, data, str(review_id), format=format)
 
     return FileResponse(
         path=str(path),

@@ -4,14 +4,24 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ReviewCreate(BaseModel):
     repository_id: UUID
     model: str = Field(min_length=1, max_length=255)
     scope: str = Field(default="full", pattern="^(full|folder|file)$")
-    target_path: Optional[str] = None  # for folder/file scope
+    target_path: Optional[str] = Field(default=None, max_length=1024)
+
+    @model_validator(mode="after")
+    def validate_target(self):
+        if self.scope in ("folder", "file"):
+            path = self.target_path
+            if not path or path.startswith("/") or "\\" in path or any(
+                part in ("", ".", "..") for part in path.split("/")
+            ):
+                raise ValueError("A safe relative target_path is required for file or folder reviews")
+        return self
 
 
 class ReviewResponse(BaseModel):

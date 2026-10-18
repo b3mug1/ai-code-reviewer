@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 """
-Parse raw Ollama JSON responses into structured Finding objects.
+Parse raw AI JSON responses into structured Finding objects.
 Uses multiple strategies to handle imperfect LLM output.
 """
 
@@ -50,7 +50,7 @@ def parse_file_review(raw_response: str, file_path: str) -> dict[str, Any]:
     """
     json_str = extract_json_from_text(raw_response)
     if not json_str:
-        logger.warning("No JSON found in Ollama response", file=file_path)
+        logger.warning("No JSON found in AI response", file=file_path)
         return _empty_review()
 
     try:

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 from app.core.dependencies import DBSession, CurrentUser
 from app.repositories.finding_repo import FindingRepository
 from app.repositories.repository_repo import RepositoryRepository
-from app.schemas.ollama import SearchRequest, SearchResponse, SearchResult
+from app.schemas.ai import SearchRequest, SearchResponse, SearchResult
 
 router = APIRouter(prefix="/search", tags=["Search"])
 
