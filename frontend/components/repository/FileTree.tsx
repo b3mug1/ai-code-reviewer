@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ChevronRight, ChevronDown, Folder, FolderOpen,
-  FileCode2, File
+  ChevronRight, ChevronDown, Folder, FolderOpen, File
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getLanguageColor } from "@/lib/utils";

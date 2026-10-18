@@ -5,9 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { Play, ArrowLeft, Cpu, AlertTriangle } from "lucide-react";
 import { repositoriesApi } from "@/lib/api/repositories";
 import { reviewsApi } from "@/lib/api/reviews";
-import { ollamaApi } from "@/lib/api/ollama";
-import type { Repository, OllamaModel } from "@/types";
+import { settingsApi } from "@/lib/api/ai";
+import { aiApi } from "@/lib/api/ai";
+import type { Repository, AIModel } from "@/types";
 import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/lib/api/client";
 
 export default function StartReviewPage() {
   const params = useParams();
@@ -15,30 +17,34 @@ export default function StartReviewPage() {
   const repoId = params.id as string;
 
   const [repository, setRepository] = useState<Repository | null>(null);
-  const [models, setModels] = useState<OllamaModel[]>([]);
+  const [models, setModels] = useState<AIModel[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [scope, setScope] = useState<"full" | "folder" | "file">("full");
   const [targetPath, setTargetPath] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [ollamaError, setOllamaError] = useState<string | null>(null);
+  const [providerError, setProviderError] = useState<string | null>(null);
 
   useEffect(() => {
     const init = async () => {
       try {
-        const [repo, ollamaStatus] = await Promise.all([
+        const [repo, aiStatus, userSettings] = await Promise.all([
           repositoriesApi.get(repoId),
-          ollamaApi.getStatus(),
+          aiApi.getStatus(),
+          settingsApi.get(),
         ]);
         setRepository(repo);
 
-        if (!ollamaStatus.available) {
-          setOllamaError("Ollama is not installed or not running at http://localhost:11434.");
-        } else if (ollamaStatus.models.length === 0) {
-          setOllamaError("No local models found in Ollama. Pull a model first (e.g. `ollama pull qwen2.5:7b`).");
+        if (!aiStatus.available) {
+          setProviderError(aiStatus.error || "Token Harbor is unavailable. Check the API key on the server.");
+        } else if (aiStatus.models.length === 0) {
+          setProviderError("No Token Harbor models are available for this API key.");
         } else {
-          setModels(ollamaStatus.models);
-          setSelectedModel(ollamaStatus.models[0].name);
+          setModels(aiStatus.models);
+          const preferredModel = userSettings.default_model || aiStatus.default_model;
+          setSelectedModel(aiStatus.models.some((model) => model.name === preferredModel)
+            ? preferredModel
+            : aiStatus.models[0].name);
         }
       } catch {
         toast.error("Failed to initialize review form");
@@ -63,8 +69,8 @@ export default function StartReviewPage() {
       });
       toast.success("AI Analysis started!");
       router.push(`/reviews/${review.id}`);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to start review");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to start review"));
     } finally {
       setSubmitting(false);
     }
@@ -101,20 +107,20 @@ export default function StartReviewPage() {
           </div>
         </div>
 
-        {ollamaError ? (
+        {providerError ? (
           <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 space-y-2">
             <div className="flex items-center gap-2 text-red-400 text-sm font-semibold">
               <AlertTriangle className="w-4 h-4" />
-              {ollamaError.includes("not installed") ? "Ollama is not installed." : "No local models found."}
+              Token Harbor is unavailable.
             </div>
-            <p className="text-xs text-muted-foreground">{ollamaError}</p>
+            <p className="text-xs text-muted-foreground">{providerError}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Model Selection */}
             <div>
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1.5">
-                Select Local Ollama Model *
+                Select Token Harbor Model *
               </label>
               <div className="relative">
                 <select
@@ -138,15 +144,15 @@ export default function StartReviewPage() {
                 Review Scope
               </label>
               <div className="grid grid-cols-3 gap-3">
-                {[
+                {([
                   { value: "full", label: "Full Repository", desc: "Analyze all files" },
                   { value: "folder", label: "Specific Folder", desc: "Target subfolder" },
                   { value: "file", label: "Single File", desc: "Target specific file" },
-                ].map((item) => (
+                ] as const).map((item) => (
                   <button
                     key={item.value}
                     type="button"
-                    onClick={() => setScope(item.value as any)}
+                    onClick={() => setScope(item.value)}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       scope === item.value
                         ? "border-primary bg-primary/10 text-primary"

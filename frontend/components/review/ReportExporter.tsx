@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, FileCode, FileJson, Loader2 } from "lucide-react";
+import { FileText, FileCode, FileJson, Loader2 } from "lucide-react";
 import { reviewsApi } from "@/lib/api/reviews";
 import toast from "react-hot-toast";
 
@@ -15,13 +15,15 @@ export function ReportExporter({ reviewId }: ReportExporterProps) {
   const handleDownload = async (format: "pdf" | "markdown" | "json") => {
     setDownloading(format);
     try {
-      const url = reviewsApi.getReportUrl(reviewId, format);
+      const blob = await reviewsApi.downloadReport(reviewId, format);
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.setAttribute("download", `report_${reviewId}.${format === "markdown" ? "md" : format}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      URL.revokeObjectURL(url);
       toast.success(`Exported report as ${format.toUpperCase()}`);
     } catch {
       toast.error(`Failed to export ${format.toUpperCase()} report`);

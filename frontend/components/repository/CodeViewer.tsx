@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { python } from "@codemirror/lang-python";
@@ -12,8 +12,7 @@ import { php } from "@codemirror/lang-php";
 import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { useTheme } from "next-themes";
-import { EditorView, Decoration, DecorationSet } from "@codemirror/view";
-import { StateField, StateEffect } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import type { FileContent, Finding } from "@/types";
 import { cn, getSeverityColor } from "@/lib/utils";
 import { X, AlertTriangle } from "lucide-react";
@@ -42,28 +41,6 @@ export function CodeViewer({ file, findings = [] }: CodeViewerProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
-  const [highlightedLines, setHighlightedLines] = useState<Set<number>>(new Set());
-
-  useEffect(() => {
-    const lines = new Set<number>();
-    findings.forEach((f) => {
-      if (f.line_start) {
-        for (let l = f.line_start; l <= (f.line_end || f.line_start); l++) {
-          lines.add(l);
-        }
-      }
-    });
-    setHighlightedLines(lines);
-  }, [findings]);
-
-  // Group findings by line
-  const findingsByLine = findings.reduce<Record<number, Finding[]>>((acc, f) => {
-    if (f.line_start) {
-      acc[f.line_start] = [...(acc[f.line_start] || []), f];
-    }
-    return acc;
-  }, {});
-
   const extensions = [
     ...getLanguageExtension(file.language),
     EditorView.lineWrapping,

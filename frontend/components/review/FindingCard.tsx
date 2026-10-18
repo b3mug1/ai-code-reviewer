@@ -1,9 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { cn, getSeverityColor, getSeverityBg, getCategoryIcon, formatRelativeTime, truncate } from "@/lib/utils";
+import { cn, getCategoryIcon, truncate } from "@/lib/utils";
 import type { Finding } from "@/types";
-import { ChevronDown, ChevronUp, Code2, FileCode2, MapPin } from "lucide-react";
+import { ChevronDown, ChevronUp, FileCode2 } from "lucide-react";
 import { useState } from "react";
 
 interface FindingCardProps {
