@@ -40,8 +40,16 @@ async def test_login_success(client):
     assert resp.status_code == 200
     data = resp.json()
     assert "access_token" in data
-    assert "refresh_token" in data
+    assert "refresh_token" not in data
+    assert resp.cookies.get("refresh_token")
+    assert "httponly" in resp.headers["set-cookie"].lower()
     assert data["token_type"] == "bearer"
+
+    refreshed = await client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.json()["access_token"] != data["access_token"]
+    await client.post("/api/v1/auth/logout")
+    assert (await client.post("/api/v1/auth/refresh")).status_code == 401
 
 
 @pytest.mark.asyncio

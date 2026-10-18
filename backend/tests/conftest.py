@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.db.base import Base
 from app.main import app
 from app.core.dependencies import get_db
+from app.core.rate_limit import limiter
 
 TEST_DATABASE_URL = "postgresql+asyncpg://reviewer:reviewerpass@localhost:5432/ai_reviewer_test"
 
@@ -44,6 +45,11 @@ async def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        yield ac
-    app.dependency_overrides.clear()
+    previous_enabled = limiter.enabled
+    limiter.enabled = False
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            yield ac
+    finally:
+        limiter.enabled = previous_enabled
+        app.dependency_overrides.clear()
