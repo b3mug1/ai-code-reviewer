@@ -52,8 +52,11 @@ export const reviewsApi = {
     return res.data;
   },
 
-  getReportUrl: (id: string, format: "pdf" | "markdown" | "json"): string => {
-    const token = localStorage.getItem("access_token");
-    return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/reviews/${id}/report/${format}?token=${token}`;
+  downloadReport: async (id: string, format: "pdf" | "markdown" | "json"): Promise<Blob> => {
+    const res = await api.get<Blob>(`/reviews/${id}/report/${format}`, {
+      responseType: "blob",
+      timeout: 120000,
+    });
+    return res.data;
   },
 };
