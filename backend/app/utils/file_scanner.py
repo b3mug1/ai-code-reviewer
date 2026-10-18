@@ -77,6 +77,21 @@ def _hash_file(file_path: Path) -> str:
     return h.hexdigest()
 
 
+def safe_repository_file(root_path: str | Path, relative_path: str | Path) -> Path:
+    """Resolve a stored path only if it is a regular file inside the repository."""
+    root = Path(root_path).resolve(strict=True)
+    relative = Path(relative_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("File is outside the repository")
+    path = root / relative
+    if path.is_symlink():
+        raise ValueError("Symbolic links are not allowed")
+    resolved = path.resolve(strict=True)
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError("File is outside the repository")
+    return resolved
+
+
 def scan_repository(root_path: str | Path, max_file_size_kb: int | None = None) -> ScanResult:
     """
     Walk the repository directory and collect metadata for every file.
@@ -94,6 +109,7 @@ def scan_repository(root_path: str | Path, max_file_size_kb: int | None = None) 
             d for d in dirnames
             if d not in settings.IGNORED_DIRS
             and not d.startswith(".")
+            and not (current / d).is_symlink()
         ]
 
         for filename in filenames:
@@ -105,13 +121,18 @@ def scan_repository(root_path: str | Path, max_file_size_kb: int | None = None) 
                 continue
 
             try:
+                abs_path = safe_repository_file(root, rel_path)
                 size = abs_path.stat().st_size
-            except OSError:
+            except (OSError, ValueError):
                 result.skipped_count += 1
                 continue
 
             result.total_files += 1
             result.total_size_bytes += size
+            if result.total_files > settings.MAX_REPOSITORY_FILES:
+                raise ValueError("Repository contains too many files")
+            if result.total_size_bytes > settings.MAX_REPOSITORY_SIZE_MB * 1024 * 1024:
+                raise ValueError("Repository exceeds the indexed size limit")
 
             lang = detect_language(str(rel_path))
             analyzable = is_analyzable(str(rel_path)) and size <= max_bytes
@@ -136,9 +157,5 @@ def read_file_content(file_path: str | Path, max_bytes: int | None = None) -> st
     """Read file content as UTF-8 text."""
     path = Path(file_path)
     limit = max_bytes or (settings.MAX_FILE_SIZE_KB * 1024 * 10)  # generous for reading
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            content = f.read(limit)
-        return content
-    except Exception as exc:
-        return f"# Error reading file: {exc}"
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        return f.read(limit)

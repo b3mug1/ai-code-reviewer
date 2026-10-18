@@ -19,9 +19,11 @@ from app.core.exceptions import ZipSecurityException, FileTooLargeException
 
 logger = structlog.get_logger(__name__)
 
-MAX_EXTRACTED_SIZE = 2 * 1024 * 1024 * 1024  # 2 GB
-MAX_FILES = 50_000
+MAX_EXTRACTED_SIZE = 1024 * 1024 * 1024  # 1 GB of actual extracted bytes
+MAX_SINGLE_FILE_SIZE = 100 * 1024 * 1024
+MAX_FILES = 10_000
 MAX_PATH_DEPTH = 20
+COPY_CHUNK_SIZE = 1024 * 1024
 
 
 def validate_zip(file_path: str | Path) -> None:
@@ -43,6 +45,9 @@ def validate_zip(file_path: str | Path) -> None:
                 f"ZIP would extract to {total_uncompressed // (1024**2)} MB, "
                 f"exceeding limit of {MAX_EXTRACTED_SIZE // (1024**2)} MB"
             )
+
+        if any(info.file_size > MAX_SINGLE_FILE_SIZE for info in zf.infolist()):
+            raise ZipSecurityException("ZIP contains a file exceeding the per-file limit")
 
         for name in names:
             # Check for null bytes
@@ -92,8 +97,8 @@ def safe_extract(
         members = zf.infolist()
 
         # Find common prefix to strip
-        names = [m.filename for m in members if not m.filename.endswith("/")]
         common_prefix = _find_common_prefix(zf.namelist()) if strip_root else ""
+        total_written = 0
 
         for member in members:
             # Strip common prefix
@@ -118,8 +123,14 @@ def safe_extract(
                 target_path.mkdir(parents=True, exist_ok=True)
             else:
                 target_path.parent.mkdir(parents=True, exist_ok=True)
+                written = 0
                 with zf.open(member) as src, open(target_path, "wb") as dst:
-                    dst.write(src.read())
+                    while chunk := src.read(COPY_CHUNK_SIZE):
+                        written += len(chunk)
+                        total_written += len(chunk)
+                        if written > MAX_SINGLE_FILE_SIZE or total_written > MAX_EXTRACTED_SIZE:
+                            raise ZipSecurityException("ZIP exceeds extracted size limits")
+                        dst.write(chunk)
 
     logger.info("ZIP extracted", zip=str(zip_path), dest=str(dest_dir))
     return dest_dir

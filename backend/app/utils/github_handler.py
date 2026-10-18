@@ -1,29 +1,24 @@
 from __future__ import annotations
 
-"""
-GitHub repository handler.
-Supports cloning public repos and private repos via token.
-Also supports GitHub API for downloading without git.
-"""
+"""Bounded GitHub archive downloader for public and private repositories."""
 
-import os
+import asyncio
 import re
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 
 import httpx
 import structlog
 
 from app.core.config import settings
 from app.core.exceptions import AppException
+from app.core.exceptions import FileTooLargeException
 
 logger = structlog.get_logger(__name__)
 
 GITHUB_URL_PATTERN = re.compile(
-    r"^https?://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$"
+    r"^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
 )
 
 
@@ -48,7 +43,7 @@ async def download_repo_via_api(
     """
     from app.utils.zip_handler import safe_extract
 
-    zip_url = f"https://api.github.com/repos/{owner}/{repo}/zipball/{branch}"
+    zip_url = f"https://api.github.com/repos/{owner}/{repo}/zipball/{quote(branch, safe='')}"
     headers: dict[str, str] = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -72,18 +67,24 @@ async def download_repo_via_api(
                         "GitHub authentication failed. Check your token.",
                         status_code=401,
                     )
+                if resp.status_code in (403, 429):
+                    raise AppException("GitHub download is rate limited or access is denied", status_code=429)
                 resp.raise_for_status()
 
                 zip_path = dest_dir / "repo.zip"
+                size = 0
                 with open(zip_path, "wb") as f:
                     async for chunk in resp.aiter_bytes(chunk_size=8192):
+                        size += len(chunk)
+                        if size > settings.max_upload_size_bytes:
+                            raise FileTooLargeException(settings.MAX_UPLOAD_SIZE_MB)
                         f.write(chunk)
 
     except httpx.ConnectError:
         raise AppException("Cannot connect to GitHub. Check internet connection.", status_code=503)
 
     # Extract
-    extracted = safe_extract(zip_path, dest_dir / "extracted", strip_root=True)
+    extracted = await asyncio.to_thread(safe_extract, zip_path, dest_dir / "extracted", strip_root=True)
     zip_path.unlink(missing_ok=True)
 
     logger.info("GitHub repo extracted", owner=owner, repo=repo, dest=str(extracted))
@@ -96,54 +97,8 @@ async def clone_repo(
     dest_dir: Path | None = None,
     token: Optional[str] = None,
 ) -> Path:
-    """
-    Clone a GitHub repository using git (requires git binary in container).
-    Falls back to API download if git is not available.
-    """
+    """Download a GitHub archive with explicit size and extraction limits."""
     owner, repo = parse_github_url(url)
-
     if dest_dir is None:
         dest_dir = settings.UPLOAD_DIR / f"github_{owner}_{repo}"
-
-    # Try git first
-    git_available = shutil.which("git") is not None
-    if not git_available:
-        logger.warning("git binary not found, falling back to API download")
-        return await download_repo_via_api(owner, repo, branch, dest_dir, token)
-
-    # Inject token into URL for private repos
-    clone_url = url
-    if token:
-        clone_url = url.replace("https://", f"https://oauth2:{token}@")
-
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    clone_target = dest_dir / "repo"
-
-    if clone_target.exists():
-        shutil.rmtree(clone_target)
-
-    try:
-        result = subprocess.run(
-            ["git", "clone", "--depth=1", f"--branch={branch}", clone_url, str(clone_target)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode != 0:
-            # Try without specifying branch (use default)
-            result = subprocess.run(
-                ["git", "clone", "--depth=1", clone_url, str(clone_target)],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            if result.returncode != 0:
-                raise AppException(
-                    f"Git clone failed: {result.stderr[:500]}",
-                    status_code=400,
-                )
-    except subprocess.TimeoutExpired:
-        raise AppException("Git clone timed out (120s)", status_code=408)
-
-    logger.info("Repository cloned", url=url, dest=str(clone_target))
-    return clone_target
+    return await download_repo_via_api(owner, repo, branch, dest_dir, token)
