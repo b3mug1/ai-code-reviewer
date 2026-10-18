@@ -17,11 +17,14 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # This initial migration is intentionally empty.
-    # Tables are created via init_db() in development.
-    # For production, run: alembic revision --autogenerate -m "initial"
-    pass
+    from app.db.base import Base
+    import app.models  # noqa: F401 - register all tables
+
+    Base.metadata.create_all(bind=op.get_bind(), checkfirst=True)
 
 
 def downgrade() -> None:
-    pass
+    from app.db.base import Base
+    import app.models  # noqa: F401
+
+    Base.metadata.drop_all(bind=op.get_bind(), checkfirst=True)
