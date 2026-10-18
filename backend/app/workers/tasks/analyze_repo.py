@@ -15,6 +15,7 @@ from uuid import UUID
 
 import structlog
 from celery import Task
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.workers.celery_app import celery_app
@@ -45,27 +46,31 @@ def analyze_repository_task(self: Task, review_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Single-file analysis (pure Ollama call, no DB access)
+# Single-file analysis (AI provider call, no DB access)
 # ---------------------------------------------------------------------------
 
 async def _run_single_file_analysis(
     semaphore: asyncio.Semaphore,
     scanned_file,
-    ollama,
+    repository_root: str,
+    ai_client,
     model: str,
 ) -> tuple:
     """
-    Call Ollama for one file and return (scanned_file, findings, scores, ai_data).
+    Call the AI provider for one file and return (scanned_file, findings, scores, ai_data).
     All DB writes are deferred to the caller so the session stays safe.
     """
     from app.ai.chunker import chunk_code, should_chunk
     from app.ai.prompts import build_file_prompt, build_chunk_prompt, SYSTEM_PROMPT
     from app.ai.parser import parse_file_review, parse_chunk_review
-    from app.utils.file_scanner import read_file_content
+    from app.utils.file_scanner import read_file_content, safe_repository_file
 
     async with semaphore:
         try:
-            content = read_file_content(scanned_file.absolute_path)
+            content = await asyncio.to_thread(
+                read_file_content,
+                safe_repository_file(repository_root, scanned_file.path),
+            )
         except Exception as exc:
             logger.warning("Cannot read file", file=scanned_file.path, error=str(exc))
             return scanned_file, [], {}, []
@@ -88,7 +93,7 @@ async def _run_single_file_analysis(
                         total_chunks=chunk.total_chunks,
                     )
                     try:
-                        meta = await ollama.generate_with_meta(
+                        meta = await ai_client.generate_with_meta(
                             model=model,
                             prompt=f"{SYSTEM_PROMPT}\n\n{prompt}",
                             options={"num_predict": 512},
@@ -114,7 +119,7 @@ async def _run_single_file_analysis(
                     line_count=scanned_file.line_count,
                 )
                 try:
-                    meta = await ollama.generate_with_meta(
+                    meta = await ai_client.generate_with_meta(
                         model=model,
                         prompt=f"{SYSTEM_PROMPT}\n\n{prompt}",
                         options={"num_predict": 512},
@@ -151,7 +156,7 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
     from app.models.finding import Finding
     from app.repositories.review_repo import ReviewRepository
     from app.repositories.repository_repo import RepositoryRepository
-    from app.ai.ollama_client import OllamaClient
+    from app.ai.tokenharbor_client import TokenHarborClient
     from app.utils.file_scanner import scan_repository
     from app.utils.language_detector import get_primary_language
 
@@ -170,28 +175,38 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
             await _fail_review(db, review, "Repository path not found")
             return {"status": "error"}
 
-        # Mark as running
-        review.status = ReviewStatus.RUNNING
-        review.started_at = datetime.now(timezone.utc)
-        review.progress = 0
-        review.progress_message = "Starting analysis..."
+        # A cancelled task must never be started by a late worker.
+        started = await db.execute(update(Review).where(
+            Review.id == review.id, Review.status == ReviewStatus.PENDING
+        ).values(
+            status=ReviewStatus.RUNNING, started_at=datetime.now(timezone.utc),
+            progress=0, progress_message="Starting analysis...",
+        ))
         await db.commit()
+        if started.rowcount != 1:
+            return {"status": "cancelled"}
+        await db.refresh(review)
         await review_repo.add_history_event(UUID(review_id), "started", "Analysis started")
 
-        ollama = OllamaClient()
+        ai_client = TokenHarborClient()
 
         # Health check
-        if not await ollama.check_health():
-            await _fail_review(db, review, "Ollama is not running")
-            return {"status": "error", "message": "Ollama unavailable"}
+        if not await ai_client.check_health():
+            await _fail_review(db, review, "Token Harbor is unavailable or API key is not configured")
+            return {"status": "error", "message": "Token Harbor unavailable"}
 
         # Scan files
-        scan = scan_repository(repository.local_path)
+        try:
+            scan = await asyncio.to_thread(scan_repository, repository.local_path)
+        except (OSError, ValueError) as exc:
+            await _fail_review(db, review, f"Repository scan failed: {exc}")
+            return {"status": "error", "message": "Repository scan failed"}
 
         # Apply scope filter
         files_to_analyze = scan.analyzable_files
         if review.scope == "folder" and review.target_path:
-            files_to_analyze = [f for f in files_to_analyze if f.path.startswith(review.target_path)]
+            prefix = review.target_path.rstrip("/") + "/"
+            files_to_analyze = [f for f in files_to_analyze if f.path.startswith(prefix)]
         elif review.scope == "file" and review.target_path:
             files_to_analyze = [f for f in files_to_analyze if f.path == review.target_path]
 
@@ -211,7 +226,7 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
         semaphore = asyncio.Semaphore(settings.ANALYSIS_CONCURRENCY)
         tasks = [
             asyncio.create_task(
-                _run_single_file_analysis(semaphore, f, ollama, review.model_used)
+                _run_single_file_analysis(semaphore, f, repository.local_path, ai_client, review.model_used)
             )
             for f in files_to_analyze
         ]
@@ -219,11 +234,20 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
         all_scores: list[dict] = []
         all_findings: list[dict] = []
         files_done = 0
+        failed_files = 0
 
         for coro in asyncio.as_completed(tasks):
             try:
                 scanned_file, file_findings, file_scores, ai_data = await coro
+                await db.refresh(review)
+                if review.status == ReviewStatus.CANCELLED:
+                    for pending in tasks:
+                        pending.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                    return {"status": "cancelled"}
                 db_file = path_to_file.get(scanned_file.path)
+                if not ai_data:
+                    failed_files += 1
 
                 # Save AI responses
                 for resp in ai_data:
@@ -274,9 +298,18 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
 
             except Exception as exc:
                 logger.error("Error processing file result", error=str(exc))
+                failed_files += 1
+                await db.rollback()
                 continue
 
         # ── Finalize ──────────────────────────────────────────────────────
+        if failed_files:
+            await _fail_review(db, review, f"{failed_files} of {total} files could not be analyzed")
+            return {"status": "failed", "failed_files": failed_files}
+
+        await db.refresh(review)
+        if review.status == ReviewStatus.CANCELLED:
+            return {"status": "cancelled"}
         review.progress = 95
         review.progress_message = "Computing scores..."
         await db.commit()
@@ -284,24 +317,27 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
         agg_scores = _aggregate_scores(all_scores)
         severity_counts = _count_severities(all_findings)
 
-        review.overall_score = _compute_overall(agg_scores, severity_counts, total)
-        review.security_score = agg_scores.get("security", 70.0)
-        review.performance_score = agg_scores.get("performance", 70.0)
-        review.architecture_score = agg_scores.get("architecture", 70.0)
-        review.maintainability_score = agg_scores.get("maintainability", 70.0)
-        review.complexity_score = agg_scores.get("complexity", 70.0)
-        review.documentation_score = agg_scores.get("documentation", 50.0)
-
-        review.status = ReviewStatus.COMPLETED
-        review.progress = 100
-        review.progress_message = "Analysis complete"
-        review.completed_at = datetime.now(timezone.utc)
-        review.summary = (
+        summary = (
             f"Analyzed {files_done} files. Found {len(all_findings)} issues: "
             f"{severity_counts.get('critical', 0)} critical, {severity_counts.get('high', 0)} high."
         )
-
+        completed = await db.execute(update(Review).where(
+            Review.id == review.id, Review.status == ReviewStatus.RUNNING
+        ).values(
+            overall_score=_compute_overall(agg_scores, severity_counts, total),
+            security_score=agg_scores.get("security", 70.0),
+            performance_score=agg_scores.get("performance", 70.0),
+            architecture_score=agg_scores.get("architecture", 70.0),
+            maintainability_score=agg_scores.get("maintainability", 70.0),
+            complexity_score=agg_scores.get("complexity", 70.0),
+            documentation_score=agg_scores.get("documentation", 50.0),
+            status=ReviewStatus.COMPLETED, progress=100,
+            progress_message="Analysis complete", completed_at=datetime.now(timezone.utc),
+            summary=summary,
+        ))
         await db.commit()
+        if completed.rowcount != 1:
+            return {"status": "cancelled"}
         await review_repo.add_history_event(
             UUID(review_id), "completed", f"Analysis completed: {len(all_findings)} findings"
         )
@@ -312,9 +348,14 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
 
 async def _fail_review(db: AsyncSession, review, message: str) -> None:
     from app.models.review import ReviewStatus
-    review.status = ReviewStatus.FAILED
-    review.error_message = message
-    review.progress_message = f"Failed: {message}"
+    from app.models.review import Review
+    await db.execute(update(Review).where(
+        Review.id == review.id,
+        Review.status.in_([ReviewStatus.PENDING, ReviewStatus.RUNNING]),
+    ).values(
+        status=ReviewStatus.FAILED, error_message=message,
+        progress_message=f"Failed: {message}",
+    ))
     await db.commit()
 
 
