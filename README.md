@@ -1,12 +1,12 @@
 
-# AI Code Reviewer — Local LLM-Powered Code Analysis
+# AI Code Reviewer — Token Harbor-Powered Code Analysis
 
-Lightweight, privacy-focused code review platform that runs entirely on your infrastructure using locally hosted Ollama models. Built for teams who want deep automated code analysis without sending code to external cloud LLMs.
+Lightweight code review platform that analyzes repositories using models available through the Token Harbor API. The backend sends code snippets to Token Harbor for analysis.
 
 Highlights:
 
 - Fast automated code reviews for repositories and ZIP uploads
-- Local-first AI via Ollama (no cloud LLM required)
+- Token Harbor AI through its OpenAI-compatible API
 - Multi-language analysis, security and quality checks, and exportable reports
 
 ---
@@ -36,7 +36,8 @@ Table of Contents
 ## Features
 
 - Upload `.zip` archives or connect GitHub repositories for analysis
-- Local Ollama integration (runs against models you host)
+- Token Harbor model catalog and API key authentication
+- Short-lived access tokens with HttpOnly refresh cookies
 - Multi-language static analysis and AI-driven heuristics
 - Security scanning (secrets, injections, OWASP patterns)
 - Performance & complexity insights (N+1, hotspots)
@@ -50,8 +51,8 @@ Table of Contents
 
 - Backend: FastAPI (Python 3.12), SQLAlchemy (async), Alembic migrations
 - Queue: Celery tasks executed by workers, coordinated via Redis/RabbitMQ
-- Frontend: Next.js 14 (TypeScript) + TailwindCSS
-- Local LLM: Ollama HTTP API (recommended default `http://localhost:11434`)
+- Frontend: Next.js 16 (TypeScript) + Tailwind CSS 4
+- AI provider: Token Harbor OpenAI-compatible API (`https://tokenharbor.ai/v1`)
 
 Key folders:
 
@@ -63,22 +64,22 @@ Key folders:
 
 ## Quick Start (Docker Compose)
 
-Recommended: Docker + Ollama running locally.
+Recommended: Docker and a Token Harbor API key.
 
 1. Install prerequisites
 
 ```bash
 # Docker & Docker Compose
-# Ollama: https://ollama.ai/  (start with `ollama serve`)
-# Pull at least one model, e.g.:
-ollama pull qwen2.5:7b
+# Create an API key at https://tokenharbor.ai/ and add it to .env
 ```
 
-2. Copy environment example
+2. Create a local environment with unique credentials
 
 ```bash
-cp .env.example .env
+python scripts/init_env.py
 ```
+
+Add your `TOKENHARBOR_API_KEY` to the generated `.env`. The application does not contain a provider key. `TOKENHARBOR_ALLOWED_MODELS` limits which model IDs users may run; set it to the models enabled for your account.
 
 3. Build and run everything
 
@@ -89,10 +90,12 @@ docker compose up --build -d
 4. Open the UI
 
 - Frontend: `http://localhost:5000`
-- API docs: `http://localhost:8000/api/docs`
+- API docs: `http://localhost:18000/api/docs`
 
 Notes:
-- If you are on Windows Powershell, use `copy .env.example .env` instead of `cp`.
+- Set `TOKENHARBOR_API_KEY` in `.env` before starting the app.
+- Compose runs the database migration before starting the API. All published ports bind to `127.0.0.1` for local access. Host ports are configurable in `.env`: PostgreSQL `15432`, Redis `16379`, RabbitMQ `15673`, RabbitMQ Management `15674`, API `18000`, frontend `5000`, and Flower `15555`.
+- If you already have Docker volumes, changing database or broker passwords in `.env` also requires updating the credentials in those existing services.
 
 ---
 
@@ -111,7 +114,9 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Configure environment variables (see .env.example)
+# Run python scripts/init_env.py from the repository root first.
+# Local database, Redis, and RabbitMQ ports are available on 127.0.0.1
+# at 15432, 16379, and 15673 respectively.
 # Run DB migrations
 alembic upgrade head
 
@@ -119,7 +124,7 @@ alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
-API docs and interactive testing: `http://localhost:8000/api/docs`
+API docs and interactive testing for the local Uvicorn command: `http://localhost:8000/api/docs`.
 
 ### Celery workers
 
@@ -144,39 +149,42 @@ Default frontend port: `http://localhost:5000`
 
 ## Environment & Configuration
 
-- Copy `.env.example` → `.env` and set Postgres, Redis, and Ollama endpoints.
+- Run `python scripts/init_env.py`, then set `TOKENHARBOR_API_KEY` in `.env`.
 - Key settings live in `backend/app/core/config.py`.
 
 Recommended values:
 
-- `OLLAMA_URL`: `http://host.docker.internal:11434` (Docker) or `http://localhost:11434` (local)
+- `TOKENHARBOR_BASE_URL`: defaults to `https://tokenharbor.ai/v1`
+- `TOKENHARBOR_DEFAULT_MODEL`: model ID used as the default suggestion
+- `TOKENHARBOR_ALLOWED_MODELS`: server-side list of model IDs users may run
 - `DATABASE_URL`: `postgresql+asyncpg://user:pass@postgres:5432/dbname`
 
 ---
 
 ## Testing
 
-Run backend tests with pytest:
+Run backend unit tests with pytest:
 
 ```bash
 cd backend
-pytest -q
+pytest -q tests/unit
 ```
 
-Unit tests are under `backend/tests/unit` and integration tests under `backend/tests/integration`.
+Integration tests under `backend/tests/integration` require a separate PostgreSQL test database. Frontend checks are `npm run lint`, `npm run type-check`, and `npm run build` from `frontend`.
 
 ---
 
 ## Deployment
 
-- Docker Compose is the simplest production-like deployment for demo and internal use.
-- For production, deploy backend services behind an HTTPS reverse proxy (e.g. Nginx), secure Redis/Postgres, and run Ollama on a dedicated host with sufficient memory.
+- Docker Compose binds local ports to loopback for demo and internal use.
+- For network access, put the frontend and API behind an HTTPS reverse proxy, keep the database and queue private, and store credentials and the Token Harbor API key in a secret manager.
+- Set `APP_ENV=production` so refresh cookies require HTTPS. Serve the frontend and API from the same site for `SameSite=Strict` cookies.
 
 ---
 
 ## Troubleshooting
 
-- Ollama not reachable: ensure `ollama serve` is running and `OLLAMA_URL` points to the correct host/port.
+- Token Harbor unavailable: ensure `TOKENHARBOR_API_KEY` is set and the model is available to that key.
 - Worker tasks stuck: open Flower (`http://localhost:5555`) and inspect queues; restart Celery workers.
 - Database migration errors: confirm `DATABASE_URL` and run `alembic upgrade head`.
 
