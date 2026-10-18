@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import PyJWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -39,7 +40,7 @@ def create_refresh_token(data: dict[str, Any]) -> str:
 
 
 def decode_token(token: str) -> dict[str, Any]:
-    """Decode and verify a JWT token. Raises JWTError on failure."""
+    """Decode and verify a JWT token. Raises PyJWTError on failure."""
     payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     return payload
 
@@ -52,5 +53,5 @@ def verify_access_token(token: str) -> Optional[str]:
             return None
         user_id: Optional[str] = payload.get("sub")
         return user_id
-    except JWTError:
+    except PyJWTError:
         return None

@@ -54,7 +54,14 @@ async def get_current_user(
     """Load the full User object from DB."""
     from app.repositories.user_repo import UserRepository
     repo = UserRepository(db)
-    user = await repo.get_by_id(UUID(user_id))
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token subject",
+        )
+    user = await repo.get_by_id(user_uuid)
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

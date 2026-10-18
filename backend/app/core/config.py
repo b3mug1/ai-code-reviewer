@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=Path(__file__).resolve().parents[3] / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -19,46 +19,52 @@ class Settings(BaseSettings):
     # ── Application ────────────────────────────────────────────
     APP_NAME: str = "AI Code Reviewer"
     APP_ENV: str = "development"
-    DEBUG: bool = False
+    APP_DEBUG: bool = False
     API_V1_STR: str = "/api/v1"
     BASE_DIR: Path = Path(__file__).resolve().parent.parent.parent
 
     # ── Security ───────────────────────────────────────────────
-    SECRET_KEY: str = "changeme-in-production-must-be-at-least-32-characters"
+    SECRET_KEY: str
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     # ── Database ───────────────────────────────────────────────
-    DATABASE_URL: str = "postgresql+asyncpg://reviewer:reviewerpass@localhost:5432/ai_reviewer"
+    DATABASE_URL: str
     DATABASE_POOL_SIZE: int = 10
     DATABASE_MAX_OVERFLOW: int = 20
 
     # ── Redis ──────────────────────────────────────────────────
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str
     REDIS_PASSWORD: Optional[str] = None
 
     # ── Celery ─────────────────────────────────────────────────
-    CELERY_BROKER_URL: str = "amqp://reviewer:reviewerpass@localhost:5672/"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
+    CELERY_BROKER_URL: str
+    CELERY_RESULT_BACKEND: str
     CELERY_TASK_SERIALIZER: str = "json"
     CELERY_RESULT_SERIALIZER: str = "json"
     CELERY_ACCEPT_CONTENT: List[str] = ["json"]
     CELERY_TIMEZONE: str = "UTC"
 
-    # ── Ollama ─────────────────────────────────────────────
-    OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_TIMEOUT: int = 120
-    OLLAMA_DEFAULT_MODEL: str = "qwen2.5:7b"
+    # ── Token Harbor ───────────────────────────────────────
+    TOKENHARBOR_BASE_URL: str = "https://tokenharbor.ai/v1"
+    TOKENHARBOR_API_KEY: Optional[str] = None
+    TOKENHARBOR_TIMEOUT: int = 120
+    TOKENHARBOR_DEFAULT_MODEL: str = "deepseek-v4.1-flash:free"
+    TOKENHARBOR_ALLOWED_MODELS: List[str] = ["deepseek-v4.1-flash:free"]
 
     # ── Analysis Concurrency ───────────────────────────────
-    ANALYSIS_CONCURRENCY: int = 4  # Max parallel Ollama calls
+    ANALYSIS_CONCURRENCY: int = 4  # Max parallel Token Harbor calls
+    MAX_ACTIVE_REVIEWS_PER_USER: int = 3
+    MAX_REVIEWS_PER_DAY: int = 30
 
     # ── Storage ────────────────────────────────────────────────
     UPLOAD_DIR: Path = Path("/app/uploads")
     REPORTS_DIR: Path = Path("/app/reports")
     TEMP_DIR: Path = Path("/app/temp")
     MAX_UPLOAD_SIZE_MB: int = 500
+    MAX_REPOSITORY_FILES: int = 10_000
+    MAX_REPOSITORY_SIZE_MB: int = 1024
 
     # ── CORS ───────────────────────────────────────────────────
     CORS_ORIGINS: List[str] = [
@@ -94,6 +100,16 @@ class Settings(BaseSettings):
         ".woff", ".woff2", ".ttf", ".eot",
         ".mp4", ".mp3", ".wav", ".avi",
     ]
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret_key(cls, value: str) -> str:
+        lowered = value.lower()
+        if len(value) < 32 or any(marker in lowered for marker in (
+            "changeme", "your-super-secret", "replace-me", "example", "placeholder"
+        )):
+            raise ValueError("SECRET_KEY must be a random value of at least 32 characters")
+        return value
 
     @field_validator("UPLOAD_DIR", "REPORTS_DIR", "TEMP_DIR", mode="before")
     @classmethod

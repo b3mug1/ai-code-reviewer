@@ -60,10 +60,10 @@ class ConflictException(AppException):
         )
 
 
-class OllamaUnavailableException(AppException):
+class AIProviderUnavailableException(AppException):
     def __init__(self, detail: Any = None):
         super().__init__(
-            message="Ollama is not installed or not running at the configured URL.",
+            message="Token Harbor is unavailable. Check its API key and service status.",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=detail,
         )
