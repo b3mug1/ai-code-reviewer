@@ -49,4 +49,12 @@ class ProjectService:
 
     async def delete(self, project_id: UUID, owner_id: UUID) -> None:
         project = await self.get_by_id(project_id, owner_id)
+        from app.services.repository_service import RepositoryService
+        from app.models.repository import Repository
+        from sqlalchemy import select
+
+        result = await self.db.execute(select(Repository.id).where(Repository.project_id == project_id))
+        repository_service = RepositoryService(self.db, owner_id)
+        for repository_id in result.scalars().all():
+            await repository_service.delete(repository_id)
         await self.repo.delete(project)

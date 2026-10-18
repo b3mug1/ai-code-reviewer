@@ -3,8 +3,10 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.core.dependencies import DBSession, CurrentUser
-from app.schemas.ollama import SettingsResponse, SettingsUpdate
+from app.schemas.ai import SettingsResponse, SettingsUpdate
 from app.models.settings import UserSettings
+from app.core.config import settings
+from app.core.exceptions import ValidationException
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
@@ -39,6 +41,8 @@ async def update_settings(data: SettingsUpdate, current_user: CurrentUser, db: D
         db.add(settings_obj)
 
     updates = data.model_dump(exclude_unset=True)
+    if updates.get("default_model") and updates["default_model"] not in settings.TOKENHARBOR_ALLOWED_MODELS:
+        raise ValidationException("Model is not enabled on this server")
     for key, value in updates.items():
         if hasattr(settings_obj, key) and value is not None:
             setattr(settings_obj, key, value)

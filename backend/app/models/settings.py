@@ -24,9 +24,6 @@ class UserSettings(Base):
         index=True,
     )
     theme: Mapped[str] = mapped_column(String(50), default="system", nullable=False)
-    ollama_url: Mapped[str] = mapped_column(
-        String(512), default="http://localhost:11434", nullable=False
-    )
     default_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
     language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

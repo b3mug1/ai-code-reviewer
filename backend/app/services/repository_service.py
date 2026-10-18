@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+import shutil
+import asyncio
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
@@ -8,12 +10,14 @@ from uuid import UUID
 import structlog
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.exceptions import ForbiddenException, NotFoundException, FileTooLargeException
+from app.core.exceptions import NotFoundException, FileTooLargeException, ValidationException
 from app.models.file import RepositoryFile
 from app.models.folder import Folder
 from app.models.repository import Repository, SourceType
+from app.models.project import Project
 from app.repositories.repository_repo import RepositoryRepository
 from app.schemas.repository import FileTreeNode, FileContentResponse, RepositoryCreateGitHub
 from app.utils.file_scanner import scan_repository, read_file_content
@@ -25,9 +29,19 @@ logger = structlog.get_logger(__name__)
 
 
 class RepositoryService:
-    def __init__(self, db: AsyncSession) -> None:
+    def __init__(self, db: AsyncSession, owner_id: UUID) -> None:
         self.db = db
+        self.owner_id = owner_id
         self.repo = RepositoryRepository(db)
+
+    async def _owned_project(self, project_id: UUID) -> Project:
+        result = await self.db.execute(select(Project).where(
+            Project.id == project_id, Project.owner_id == self.owner_id
+        ))
+        project = result.scalar_one_or_none()
+        if project is None:
+            raise NotFoundException("Project")
+        return project
 
     async def create_from_zip(
         self,
@@ -36,30 +50,32 @@ class RepositoryService:
         upload: UploadFile,
     ) -> Repository:
         """Accept a ZIP upload, extract it, scan files, and store metadata."""
-        # Size check
-        content = await upload.read()
-        if len(content) > settings.max_upload_size_bytes:
-            raise FileTooLargeException(settings.MAX_UPLOAD_SIZE_MB)
+        await self._owned_project(project_id)
 
         # Save upload
         upload_id = str(uuid.uuid4())
         upload_dir = settings.UPLOAD_DIR / upload_id
-        upload_dir.mkdir(parents=True, exist_ok=True)
-        zip_path = upload_dir / "upload.zip"
-        zip_path.write_bytes(content)
+        try:
+            upload_dir.mkdir(parents=True, exist_ok=True)
+            zip_path = upload_dir / "upload.zip"
+            size = 0
+            with zip_path.open("wb") as output:
+                while chunk := await upload.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > settings.max_upload_size_bytes:
+                        raise FileTooLargeException(settings.MAX_UPLOAD_SIZE_MB)
+                    output.write(chunk)
 
-        # Validate & extract
-        validate_zip(zip_path)
-        extracted_dir = safe_extract(zip_path, upload_dir / "extracted")
-        zip_path.unlink(missing_ok=True)
-
-        return await self._index_repository(
-            project_id=project_id,
-            name=name,
-            source_type=SourceType.ZIP,
-            local_path=str(extracted_dir),
-            original_filename=upload.filename,
-        )
+            await asyncio.to_thread(validate_zip, zip_path)
+            extracted_dir = await asyncio.to_thread(safe_extract, zip_path, upload_dir / "extracted")
+            zip_path.unlink(missing_ok=True)
+            return await self._index_repository(
+                project_id=project_id, name=name, source_type=SourceType.ZIP,
+                local_path=str(extracted_dir), original_filename=upload.filename,
+            )
+        except Exception:
+            shutil.rmtree(upload_dir, ignore_errors=True)
+            raise
 
     async def create_from_github(
         self,
@@ -67,24 +83,23 @@ class RepositoryService:
         data: RepositoryCreateGitHub,
     ) -> Repository:
         """Clone/download a GitHub repo and index it."""
+        await self._owned_project(project_id)
         owner, repo_name = parse_github_url(data.github_url)
         dest = settings.UPLOAD_DIR / f"github_{owner}_{repo_name}_{uuid.uuid4().hex[:8]}"
 
-        local_path = await clone_repo(
-            url=data.github_url,
-            branch=data.github_branch or "main",
-            dest_dir=dest,
-            token=settings.GITHUB_TOKEN or None,
-        )
-
-        return await self._index_repository(
-            project_id=project_id,
-            name=data.name,
-            source_type=SourceType.GITHUB,
-            local_path=str(local_path),
-            github_url=data.github_url,
-            github_branch=data.github_branch,
-        )
+        try:
+            local_path = await clone_repo(
+                url=data.github_url, branch=data.github_branch or "main",
+                dest_dir=dest, token=settings.GITHUB_TOKEN or None,
+            )
+            return await self._index_repository(
+                project_id=project_id, name=data.name, source_type=SourceType.GITHUB,
+                local_path=str(local_path), github_url=data.github_url,
+                github_branch=data.github_branch,
+            )
+        except Exception:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
 
     async def _index_repository(
         self,
@@ -97,7 +112,10 @@ class RepositoryService:
         original_filename: Optional[str] = None,
     ) -> Repository:
         """Scan files and create all DB records."""
-        scan = scan_repository(local_path)
+        try:
+            scan = await asyncio.to_thread(scan_repository, local_path)
+        except ValueError as exc:
+            raise ValidationException(str(exc)) from exc
         lang_stats = get_language_stats([f.path for f in scan.files])
 
         repository = Repository(
@@ -161,16 +179,21 @@ class RepositoryService:
         return repository
 
     async def get_list(self, project_id: UUID, skip: int = 0, limit: int = 100) -> list[Repository]:
+        await self._owned_project(project_id)
         return await self.repo.get_project_repos(project_id, skip=skip, limit=limit)
 
     async def get_by_id(self, repo_id: UUID) -> Repository:
-        repo = await self.repo.get_by_id(repo_id)
+        result = await self.db.execute(select(Repository).join(Project).where(
+            Repository.id == repo_id, Project.owner_id == self.owner_id
+        ))
+        repo = result.scalar_one_or_none()
         if not repo:
             raise NotFoundException("Repository")
         return repo
 
     async def get_file_tree(self, repo_id: UUID) -> list[FileTreeNode]:
         """Build the VSCode-like file tree."""
+        await self.get_by_id(repo_id)
         files = await self.repo.get_files(repo_id)
         folders = await self.repo.get_folders(repo_id)
 
@@ -224,6 +247,7 @@ class RepositoryService:
         from sqlalchemy import select
         from app.models.file import RepositoryFile
 
+        repo = await self.get_by_id(repo_id)
         result = await self.db.execute(
             select(RepositoryFile).where(
                 RepositoryFile.id == file_id,
@@ -234,9 +258,15 @@ class RepositoryService:
         if not file:
             raise NotFoundException("File")
 
-        repo = await self.get_by_id(repo_id)
-        abs_path = Path(repo.local_path) / file.path
-        content = read_file_content(abs_path)
+        from app.utils.file_scanner import safe_repository_file
+        try:
+            abs_path = safe_repository_file(repo.local_path, file.path)
+        except (OSError, ValueError):
+            raise NotFoundException("File")
+        try:
+            content = await asyncio.to_thread(read_file_content, abs_path)
+        except OSError:
+            raise NotFoundException("File")
 
         return FileContentResponse(
             id=file.id,
@@ -249,8 +279,24 @@ class RepositoryService:
         )
 
     async def delete(self, repo_id: UUID) -> None:
-        import shutil
+        from app.models.review import Review
         repo = await self.get_by_id(repo_id)
-        if repo.local_path and Path(repo.local_path).exists():
-            shutil.rmtree(repo.local_path, ignore_errors=True)
+        review_ids = (await self.db.scalars(select(Review.id).where(
+            Review.repository_id == repo_id
+        ))).all()
         await self.repo.delete(repo)
+        for review_id in review_ids:
+            await asyncio.to_thread(
+                shutil.rmtree, settings.REPORTS_DIR / str(review_id), ignore_errors=True
+            )
+        if repo.local_path:
+            root = settings.UPLOAD_DIR.resolve()
+            candidate = Path(repo.local_path).resolve()
+            try:
+                relative = candidate.relative_to(root)
+            except ValueError:
+                logger.warning("Repository storage path is outside upload root", repo_id=str(repo_id))
+                return
+            if relative.parts:
+                storage_dir = root / relative.parts[0]
+                await asyncio.to_thread(shutil.rmtree, storage_dir, ignore_errors=True)
