@@ -2,12 +2,14 @@ FROM python:3.12-slim
 
 # System deps
 RUN apt-get update && apt-get install -y \
-    git \
     curl \
     build-essential \
     libpq-dev \
     libffi-dev \
     libssl-dev \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libharfbuzz-subset0 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

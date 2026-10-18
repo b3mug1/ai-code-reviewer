@@ -1,7 +1,7 @@
 # Core framework
-fastapi==0.115.5
+fastapi==0.146.0
 uvicorn[standard]==0.32.1
-python-multipart==0.0.12
+python-multipart==0.0.31
 
 # Database
 sqlalchemy[asyncio]==2.0.36
@@ -13,54 +13,38 @@ psycopg2-binary==2.9.10
 redis[hiredis]==5.2.0
 
 # Task queue
-celery[rabbitmq]==5.4.0
+celery==5.4.0
 flower==2.0.1
 kombu==5.4.2
 
 # Auth & Security
-python-jose[cryptography]==3.3.0
+PyJWT==2.15.1
 passlib==1.7.4
 bcrypt==4.0.1
 pydantic[email]==2.10.3
 pydantic-settings==2.6.1
 
-# HTTP client (for Ollama)
+# HTTP client (for Token Harbor API)
 httpx==0.28.1
-aiohttp==3.11.9
 
 # File handling
-python-magic==0.4.27
-chardet==5.2.0
-pathspec==0.12.1
-
-# ZIP security
-zipfile38==0.0.3
-
-# GitHub
-PyGithub==2.5.0
-gitpython==3.1.43
 
 # Report generation
-weasyprint==62.3
-markdown==3.7
-jinja2==3.1.4
-
-# Code highlighting
-pygments==2.18.0
+weasyprint==70.0
+markdown==3.8.1
+jinja2==3.1.6
 
 # Utilities
-python-dotenv==1.0.1
-tenacity==9.0.0
+python-dotenv==1.2.2
 structlog==24.4.0
-rich==13.9.4
 
 # Rate limiting
 slowapi==0.1.9
 
 # Testing
-pytest==8.3.4
-pytest-asyncio==0.24.0
-pytest-cov==6.0.0
-httpx==0.28.1
+pytest==9.0.3
+pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+aiosqlite==0.22.1
 factory-boy==3.3.1
 faker==33.1.0
