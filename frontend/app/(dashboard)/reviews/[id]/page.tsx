@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowLeft, FileText, Filter, Bug,
-  XCircle, CheckCircle2, RotateCcw,
+  XCircle, CheckCircle2,
 } from "lucide-react";
 import { reviewsApi } from "@/lib/api/reviews";
 import { StatsCards } from "@/components/dashboard/StatsCards";
@@ -21,7 +21,7 @@ const SEV_COLORS: Record<string, { color: string; bg: string }> = {
   high:     { color: "#f97316", bg: "rgba(249,115,22,0.08)" },
   medium:   { color: "#f59e0b", bg: "rgba(245,158,11,0.08)" },
   low:      { color: "#22c55e", bg: "rgba(34,197,94,0.08)"  },
-  info:     { color: "#00e5ff", bg: "rgba(0,229,255,0.07)"  },
+  info:     { color: "#256b89", bg: "rgba(37,107,137,0.09)"  },
 };
 
 export default function ReviewDetailPage() {
@@ -34,8 +34,9 @@ export default function ReviewDetailPage() {
   const [stats, setStats]                     = useState<FindingStats | null>(null);
   const [selectedSeverity, setSelectedSeverity] = useState<string[]>([]);
   const [loading, setLoading]                 = useState(true);
+  const reviewStatus = review?.status;
 
-  const loadReview = async () => {
+  const loadReview = useCallback(async () => {
     try {
       const data = await reviewsApi.get(id);
       setReview(data);
@@ -52,25 +53,28 @@ export default function ReviewDetailPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, selectedSeverity]);
 
-  useEffect(() => { if (id) loadReview(); }, [id, selectedSeverity]);
+  useEffect(() => { if (id) void loadReview(); }, [id, loadReview]);
 
   // Real-time polling
   useEffect(() => {
-    if (!review || (review.status !== "running" && review.status !== "pending")) return;
+    if (reviewStatus !== "running" && reviewStatus !== "pending") return;
     const interval = setInterval(async () => {
       try {
         const prog = await reviewsApi.getProgress(id);
         setReview((prev) => prev ? { ...prev, ...prog } : null);
         if (prog.status === "completed" || prog.status === "failed") {
           clearInterval(interval);
-          loadReview();
+          void loadReview();
         }
-      } catch {}
+      } catch {
+        clearInterval(interval);
+        toast.error("Review progress unavailable");
+      }
     }, 2000);
     return () => clearInterval(interval);
-  }, [id, review?.status]);
+  }, [id, reviewStatus, loadReview]);
 
   const toggleSeverity = (sev: string) =>
     setSelectedSeverity((prev) =>
@@ -80,10 +84,7 @@ export default function ReviewDetailPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div
-          className="w-10 h-10 rounded-full border-2 animate-spin"
-          style={{ borderColor: "rgba(0,229,255,0.15)", borderTopColor: "#00e5ff" }}
-        />
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
       </div>
     );
   }
@@ -111,10 +112,7 @@ export default function ReviewDetailPage() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold gradient-text">AI Code Review</h1>
-            <span
-              className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-lg font-bold tracking-wider"
-              style={{ background: "rgba(0,229,255,0.08)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.2)" }}
-            >
+            <span className="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary">
               {review.model_used}
             </span>
           </div>
@@ -179,17 +177,11 @@ export default function ReviewDetailPage() {
             className="space-y-4"
           >
             {/* Filter header */}
-            <div
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4"
-              style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
-            >
+            <div className="flex flex-col justify-between gap-4 border-b border-border pb-4 sm:flex-row sm:items-center">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Bug className="w-4 h-4" style={{ color: "#00e5ff" }} />
+                <Bug className="h-4 w-4 text-primary" />
                 Findings &amp; Code Issues
-                <span
-                  className="text-xs font-bold px-2 py-0.5 rounded-lg ml-1"
-                  style={{ background: "rgba(0,229,255,0.08)", color: "#00e5ff" }}
-                >
+                <span className="ml-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
                   {stats?.total || findings.length}
                 </span>
               </h3>
@@ -206,12 +198,11 @@ export default function ReviewDetailPage() {
                     <button
                       key={sev}
                       onClick={() => toggleSeverity(sev)}
-                      className="text-[10px] px-3 py-1 rounded-lg uppercase tracking-wider font-bold transition-all duration-200"
+                      className="rounded-lg border border-border bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground transition-colors"
                       style={{
-                        background: active ? bg : "rgba(255,255,255,0.03)",
-                        color: active ? color : "rgba(255,255,255,0.35)",
-                        border: active ? `1px solid ${color}44` : "1px solid rgba(255,255,255,0.07)",
-                        boxShadow: active ? `0 0 12px ${color}30` : "none",
+                        background: active ? bg : undefined,
+                        color: active ? color : undefined,
+                        borderColor: active ? `${color}44` : undefined,
                       }}
                     >
                       {sev} ({count})
@@ -223,10 +214,7 @@ export default function ReviewDetailPage() {
 
             {/* Findings list */}
             {findings.length === 0 ? (
-              <div
-                className="rounded-xl p-10 text-center"
-                style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}
-              >
+              <div className="rounded-xl border border-border bg-card p-10 text-center">
                 <CheckCircle2 className="w-10 h-10 mx-auto mb-3" style={{ color: "#10b981" }} />
                 <p className="text-sm font-semibold text-foreground">No findings match the selected filters.</p>
                 <p className="text-xs text-muted-foreground mt-1">Try removing a filter to see more results.</p>

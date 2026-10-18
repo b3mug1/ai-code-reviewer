@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, Play, CheckCircle2, Clock, XCircle, AlertTriangle } from "lucide-react";
+import { Activity } from "lucide-react";
 import { reviewsApi } from "@/lib/api/reviews";
 import type { Review } from "@/types";
 import { formatRelativeTime, getScoreColor } from "@/lib/utils";

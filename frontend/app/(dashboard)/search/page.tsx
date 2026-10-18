@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { Search, FolderGit2, Bug, FileCode, Filter } from "lucide-react";
-import { searchApi } from "@/lib/api/ollama";
+import { FolderGit2, Bug, FileCode } from "lucide-react";
+import { searchApi } from "@/lib/api/ai";
 import { SearchBar } from "@/components/common/SearchBar";
 import type { SearchResult } from "@/types";
-import { cn } from "@/lib/utils";
 import toast from "react-hot-toast";
+
+const SEARCH_SCOPE = ["repositories", "findings", "files"];
 
 export default function SearchPage() {
   const searchParams = useSearchParams();
@@ -17,15 +17,14 @@ export default function SearchPage() {
   const [query, setQuery] = useState(initialQ);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedScope, setSelectedScope] = useState<string[]>(["repositories", "findings", "files"]);
 
-  const performSearch = async (searchTerm: string) => {
+  const performSearch = useCallback(async (searchTerm: string) => {
     if (!searchTerm.trim()) return;
     setLoading(true);
     try {
       const data = await searchApi.search({
         q: searchTerm,
-        scope: selectedScope,
+        scope: SEARCH_SCOPE,
         size: 50,
       });
       setResults(data.results);
@@ -34,11 +33,11 @@ export default function SearchPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (initialQ) performSearch(initialQ);
-  }, [initialQ]);
+    if (initialQ) void performSearch(initialQ);
+  }, [initialQ, performSearch]);
 
   const handleSearch = (q: string) => {
     setQuery(q);
