@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [models, setModels] = useState<AIModel[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
   const [saving, setSaving] = useState(false);
@@ -16,6 +17,7 @@ export default function SettingsPage() {
   const [testResult, setTestResult] = useState<string | null>(null);
 
   useEffect(() => {
+    setMounted(true);
     const loadSettings = async () => {
       try {
         const s = await settingsApi.get();
@@ -97,7 +99,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => setTheme(value)}
                 className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                  theme === value
+                  mounted && theme === value
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-border hover:border-primary/30 text-muted-foreground"
                 }`}

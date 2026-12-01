@@ -115,7 +115,10 @@ class Settings(BaseSettings):
     @classmethod
     def create_dirs(cls, v: Any) -> Path:
         path = Path(v)
-        path.mkdir(parents=True, exist_ok=True)
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         return path
 
     @property

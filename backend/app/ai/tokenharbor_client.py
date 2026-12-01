@@ -17,7 +17,7 @@ class TokenHarborClient:
     """Async client for Token Harbor's OpenAI-compatible API."""
 
     def __init__(self) -> None:
-        self.base_url = settings.TOKENHARBOR_BASE_URL.rstrip("/")
+        self.base_url = settings.TOKENHARBOR_BASE_URL.rstrip("/") + "/"
         self.api_key = (settings.TOKENHARBOR_API_KEY or "").strip()
         self.timeout = settings.TOKENHARBOR_TIMEOUT
 

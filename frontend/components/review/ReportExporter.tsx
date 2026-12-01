@@ -19,12 +19,18 @@ export function ReportExporter({ reviewId }: ReportExporterProps) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", `report_${reviewId}.${format === "markdown" ? "md" : format}`);
+      const ext =
+        format === "pdf" && blob.type.includes("markdown")
+          ? "md"
+          : format === "markdown"
+            ? "md"
+            : format;
+      link.setAttribute("download", `report_${reviewId}.${ext}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
-      toast.success(`Exported report as ${format.toUpperCase()}`);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success(`Exported report as ${ext.toUpperCase()}`);
     } catch {
       toast.error(`Failed to export ${format.toUpperCase()} report`);
     } finally {

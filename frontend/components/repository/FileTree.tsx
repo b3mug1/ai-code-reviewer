@@ -43,10 +43,20 @@ function FileNode({
   return (
     <div>
       <motion.div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isFolder ? open : undefined}
         whileHover={{ x: 2 }}
         onClick={() => {
           if (isFolder) setOpen(!open);
           else onFileSelect?.(node);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (isFolder) setOpen((prev) => !prev);
+            else onFileSelect?.(node);
+          }
         }}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
         className={cn(

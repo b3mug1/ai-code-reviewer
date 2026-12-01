@@ -21,7 +21,7 @@ export const repositoriesApi = {
     formData.append("file", file);
 
     const res = await api.post<Repository>("/repositories/upload", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 600000,
       onUploadProgress: (event) => {
         if (event.total && onProgress) {
           onProgress(Math.round((event.loaded * 100) / event.total));
@@ -37,7 +37,9 @@ export const repositoriesApi = {
     github_url: string;
     github_branch?: string;
   }): Promise<Repository> => {
-    const res = await api.post<Repository>("/repositories/github", data);
+    const res = await api.post<Repository>("/repositories/github", data, {
+      timeout: 120000,
+    });
     return res.data;
   },
 

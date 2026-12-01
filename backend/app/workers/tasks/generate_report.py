@@ -18,7 +18,7 @@ def generate_report_task(self, review_id: str, format: str = "json") -> dict:
 
 
 async def _run(review_id: str, format: str) -> dict:
-    from app.db.session import AsyncSessionLocal
+    from app.db.session import worker_session
     from app.services.review_service import ReviewService
     from app.utils.report_generator import save_report
     from app.models.review import Review
@@ -26,7 +26,7 @@ async def _run(review_id: str, format: str) -> dict:
     from app.models.project import Project
     from sqlalchemy import select
 
-    async with AsyncSessionLocal() as db:
+    async with worker_session() as db:
         owner = await db.scalar(select(Project.owner_id).join(Repository).join(Review).where(
             Review.id == UUID(review_id)
         ))
@@ -34,5 +34,5 @@ async def _run(review_id: str, format: str) -> dict:
             return {"error": "Review not found"}
         svc = ReviewService(db, owner)
         data = await svc.get_report_data(UUID(review_id))
-        path = save_report(data, review_id, format=format)
+        path = await asyncio.to_thread(save_report, data, review_id, format=format)
         return {"path": str(path), "format": format}

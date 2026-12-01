@@ -44,7 +44,21 @@ export default function ReviewReportPage() {
     );
   }
 
-  if (!review) return null;
+  if (!review) {
+    return (
+      <div className="max-w-xl mx-auto py-16 text-center space-y-4">
+        <p className="text-sm text-muted-foreground">Review report not found or failed to load.</p>
+        <button
+          type="button"
+          onClick={() => router.push("/reviews")}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Reviews
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 print:p-0">
@@ -100,7 +114,7 @@ export default function ReviewReportPage() {
             ].map((item) => (
               <div key={item.label} className="bg-muted/30 border border-border/50 rounded-xl p-3 text-center">
                 <p className="text-xs text-muted-foreground">{item.label}</p>
-                <p className={`text-xl font-bold mt-1 ${getScoreColor(item.score ?? 0)}`}>
+                <p className={`text-xl font-bold mt-1 ${item.score !== null ? getScoreColor(item.score) : "text-muted-foreground"}`}>
                   {item.score !== null ? Math.round(item.score) : "—"}/100
                 </p>
               </div>

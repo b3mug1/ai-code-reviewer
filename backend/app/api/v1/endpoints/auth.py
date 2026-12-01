@@ -59,7 +59,13 @@ async def logout(request: Request, response: Response, db: DBSession):
     token = request.cookies.get("refresh_token")
     if token:
         await AuthService(db).logout(token)
-    response.delete_cookie(key="refresh_token", path="/api/v1/auth")
+    response.delete_cookie(
+        key="refresh_token",
+        path="/api/v1/auth",
+        httponly=True,
+        secure=settings.APP_ENV == "production",
+        samesite="strict",
+    )
 
 
 @router.get("/me", response_model=UserResponse)

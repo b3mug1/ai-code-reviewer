@@ -10,19 +10,31 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL =
+  typeof window !== "undefined"
+    ? ""
+    : process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 let accessToken: string | null = null;
 let refreshPromise: Promise<string> | null = null;
+let authEpoch = 0;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  if (token === null) {
+    authEpoch += 1;
+    refreshPromise = null;
+  }
 }
 
 export function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
+    const epoch = authEpoch;
     refreshPromise = axios.post<{ access_token: string }>(
       `${API_URL}/api/v1/auth/refresh`, {}, { withCredentials: true }
     ).then((response) => {
+      if (epoch !== authEpoch) {
+        throw new Error("Session cleared during refresh");
+      }
       accessToken = response.data.access_token;
       return accessToken;
     }).finally(() => {
@@ -37,12 +49,16 @@ export const api: AxiosInstance = axios.create({
   headers: { "Content-Type": "application/json" },
   timeout: 30000,
   withCredentials: true,
+  paramsSerializer: { indexes: null },
 });
 
 // ── Request interceptor: attach token ─────────────────────────────────
 api.interceptors.request.use((config) => {
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
   }
   return config;
 });

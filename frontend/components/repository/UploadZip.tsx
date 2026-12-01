@@ -32,7 +32,10 @@ export function UploadZip({ projectId, onSuccess }: UploadZipProps) {
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: { "application/zip": [".zip"] },
+    accept: {
+      "application/zip": [".zip"],
+      "application/x-zip-compressed": [".zip"],
+    },
     maxFiles: 1,
     maxSize: 500 * 1024 * 1024, // 500 MB
     onDropRejected: (files) => {

@@ -114,9 +114,11 @@ async def download_report(
     }
 
     path = await asyncio.to_thread(save_report, data, str(review_id), format=format)
+    actual_ext = path.suffix.lstrip(".") or ext_map[format]
+    actual_media = "text/markdown" if actual_ext == "md" else media_map[format]
 
     return FileResponse(
         path=str(path),
-        media_type=media_map[format],
-        filename=f"review_{review_id}.{ext_map[format]}",
+        media_type=actual_media,
+        filename=f"review_{review_id}.{actual_ext}",
     )

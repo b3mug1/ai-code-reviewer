@@ -54,8 +54,17 @@ export function FindingCard({ finding, index = 0 }: FindingCardProps) {
       )}
     >
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
         className="flex items-start gap-3 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setExpanded((prev) => !prev);
+          }
+        }}
       >
         <div className="flex-1 min-w-0">
           {/* Header */}
@@ -95,7 +104,16 @@ export function FindingCard({ finding, index = 0 }: FindingCardProps) {
         </div>
 
         {/* Expand toggle */}
-        <button className="text-muted-foreground hover:text-foreground transition-colors flex-shrink-0">
+        <button
+          type="button"
+          aria-label={expanded ? "Collapse finding details" : "Expand finding details"}
+          aria-expanded={expanded}
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded((prev) => !prev);
+          }}
+          className="text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+        >
           {expanded ? (
             <ChevronUp className="w-4 h-4" />
           ) : (

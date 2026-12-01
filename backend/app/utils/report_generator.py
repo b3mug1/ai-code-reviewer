@@ -161,10 +161,14 @@ def generate_pdf_report(data: dict[str, Any], output_path: Path) -> Path:
     md_content = generate_markdown_report(data)
 
     try:
+        import html
+        import os
+        import tempfile
         import markdown as md_lib
-        from weasyprint import HTML, CSS
+        from weasyprint import HTML
 
-        html_body = md_lib.markdown(md_content, extensions=["tables", "fenced_code"])
+        escaped_md = html.escape(md_content, quote=False)
+        html_body = md_lib.markdown(escaped_md, extensions=["tables", "fenced_code"])
         html_full = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -190,20 +194,42 @@ def generate_pdf_report(data: dict[str, Any], output_path: Path) -> Path:
         def deny_external_resources(url: str, *args: Any, **kwargs: Any) -> Any:
             raise ValueError("External resources are disabled in PDF reports")
 
-        HTML(string=html_full, url_fetcher=deny_external_resources).write_pdf(str(output_path))
+        fd, tmp_name = tempfile.mkstemp(dir=output_path.parent, suffix=".pdf.tmp")
+        os.close(fd)
+        try:
+            HTML(string=html_full, url_fetcher=deny_external_resources).write_pdf(tmp_name)
+            os.replace(tmp_name, output_path)
+        finally:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
         logger.info("PDF report generated", path=str(output_path))
         return output_path
 
     except ImportError:
         logger.warning("weasyprint not available, generating Markdown instead")
         md_path = output_path.with_suffix(".md")
-        md_path.write_text(md_content, encoding="utf-8")
+        _atomic_write_text(md_path, md_content)
         return md_path
     except Exception as exc:
         logger.error("PDF generation failed", error=str(exc))
         md_path = output_path.with_suffix(".md")
-        md_path.write_text(md_content, encoding="utf-8")
+        _atomic_write_text(md_path, md_content)
         return md_path
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    import os
+    import tempfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
 
 
 def save_report(
@@ -219,9 +245,9 @@ def save_report(
         return generate_pdf_report(review_data, reports_dir / "report.pdf")
     elif format == "markdown":
         path = reports_dir / "report.md"
-        path.write_text(generate_markdown_report(review_data), encoding="utf-8")
+        _atomic_write_text(path, generate_markdown_report(review_data))
         return path
     else:  # json
         path = reports_dir / "report.json"
-        path.write_text(generate_json_report(review_data), encoding="utf-8")
+        _atomic_write_text(path, generate_json_report(review_data))
         return path

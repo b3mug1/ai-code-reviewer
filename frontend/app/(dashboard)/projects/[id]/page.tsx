@@ -92,7 +92,21 @@ export default function ProjectDetailPage() {
     );
   }
 
-  if (!project) return null;
+  if (!project) {
+    return (
+      <div className="max-w-xl mx-auto py-16 text-center space-y-4">
+        <p className="text-sm text-muted-foreground">Project not found or failed to load.</p>
+        <button
+          type="button"
+          onClick={() => router.push("/projects")}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Projects
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -181,20 +195,27 @@ export default function ProjectDetailPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {repositories.map((repo) => (
-                <Link key={repo.id} href={`/repositories/${repo.id}`}>
-                  <div className="bg-card border border-border rounded-xl p-5 hover:border-primary/40 hover:shadow-lg transition-all duration-200 group flex flex-col justify-between h-full">
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <h3 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                          {repo.name}
-                        </h3>
-                        <button
-                          onClick={(e) => handleDeleteRepo(repo.id, e)}
-                          className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors opacity-0 group-hover:opacity-100"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                <div
+                  key={repo.id}
+                  className="bg-card border border-border rounded-xl p-5 hover:border-primary/40 hover:shadow-lg transition-all duration-200 group flex flex-col justify-between h-full relative"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <Link
+                        href={`/repositories/${repo.id}`}
+                        className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate flex-1"
+                      >
+                        {repo.name}
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={`Delete repository ${repo.name}`}
+                        onClick={(e) => handleDeleteRepo(repo.id, e)}
+                        className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors opacity-60 group-hover:opacity-100 focus:opacity-100"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
                       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
                         <span className="uppercase font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted">
@@ -210,12 +231,14 @@ export default function ProjectDetailPage() {
                       <span className="text-muted-foreground">
                         {formatDate(repo.created_at)}
                       </span>
-                      <span className="text-primary font-medium flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      <Link
+                        href={`/repositories/${repo.id}`}
+                        className="text-primary font-medium flex items-center gap-1 group-hover:translate-x-0.5 transition-transform hover:underline"
+                      >
                         Explore & Review →
-                      </span>
+                      </Link>
                     </div>
                   </div>
-                </Link>
               ))}
             </div>
           )}

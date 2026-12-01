@@ -1,0 +1,13 @@
+code.b3mug1.dev {
+    request_body {
+        max_size 512MB
+    }
+
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    handle {
+        reverse_proxy frontend:5000
+    }
+}

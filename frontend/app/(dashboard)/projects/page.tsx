@@ -83,36 +83,47 @@ export default function ProjectsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {projects.map((proj) => (
-            <Link key={proj.id} href={`/projects/${proj.id}`}>
-              <div className="bg-card border border-border rounded-xl p-5 hover:border-primary/40 hover:shadow-lg transition-all duration-200 group flex flex-col justify-between h-full">
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">
-                      {proj.name}
-                    </h3>
-                    <button
-                      onClick={(e) => handleDelete(proj.id, e)}
-                      className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+            <div
+              key={proj.id}
+              className="bg-card border border-border rounded-xl p-5 hover:border-primary/40 hover:shadow-lg transition-all duration-200 group flex flex-col justify-between h-full"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <Link
+                    href={`/projects/${proj.id}`}
+                    className="text-base font-semibold text-foreground group-hover:text-primary transition-colors flex-1 truncate"
+                  >
+                    {proj.name}
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Delete project ${proj.name}`}
+                    onClick={(e) => handleDelete(proj.id, e)}
+                    className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors opacity-60 group-hover:opacity-100 focus:opacity-100"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                <Link href={`/projects/${proj.id}`} className="block">
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed mb-4">
                     {proj.description || "No description provided."}
                   </p>
-                </div>
-
-                <div className="flex items-center justify-between pt-4 border-t border-border/50 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {formatDate(proj.created_at)}
-                  </span>
-                  <span className="font-medium text-foreground bg-muted px-2 py-0.5 rounded-md">
-                    {proj.repository_count} repo{proj.repository_count !== 1 ? "s" : ""}
-                  </span>
-                </div>
+                </Link>
               </div>
-            </Link>
+
+              <Link
+                href={`/projects/${proj.id}`}
+                className="flex items-center justify-between pt-4 border-t border-border/50 text-xs text-muted-foreground"
+              >
+                <span className="flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5" />
+                  {formatDate(proj.created_at)}
+                </span>
+                <span className="font-medium text-foreground bg-muted px-2 py-0.5 rounded-md">
+                  {proj.repository_count} repo{proj.repository_count !== 1 ? "s" : ""}
+                </span>
+              </Link>
+            </div>
           ))}
         </div>
       )}

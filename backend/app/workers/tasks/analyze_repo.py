@@ -96,7 +96,7 @@ async def _run_single_file_analysis(
                         meta = await ai_client.generate_with_meta(
                             model=model,
                             prompt=f"{SYSTEM_PROMPT}\n\n{prompt}",
-                            options={"num_predict": 512},
+                            options={"num_predict": 4096},
                         )
                         raw = meta.get("response", "")
                         chunk_findings = parse_chunk_review(raw, chunk.start_line)
@@ -122,7 +122,7 @@ async def _run_single_file_analysis(
                     meta = await ai_client.generate_with_meta(
                         model=model,
                         prompt=f"{SYSTEM_PROMPT}\n\n{prompt}",
-                        options={"num_predict": 512},
+                        options={"num_predict": 4096},
                     )
                     raw = meta.get("response", "")
                     parsed = parse_file_review(raw, scanned_file.path)
@@ -150,7 +150,7 @@ async def _run_single_file_analysis(
 # ---------------------------------------------------------------------------
 
 async def _analyze_repository_async(task: Task, review_id: str) -> dict:
-    from app.db.session import AsyncSessionLocal
+    from app.db.session import worker_session
     from app.models.review import Review, ReviewStatus
     from app.models.ai_response import AIResponse
     from app.models.finding import Finding
@@ -160,7 +160,7 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
     from app.utils.file_scanner import scan_repository
     from app.utils.language_detector import get_primary_language
 
-    async with AsyncSessionLocal() as db:
+    async with worker_session() as db:
         review_repo = ReviewRepository(db)
         repo_repo = RepositoryRepository(db)
 
@@ -281,20 +281,21 @@ async def _analyze_repository_async(task: Task, review_id: str) -> dict:
                         confidence=f_data.get("confidence", 0.8),
                         file_path=scanned_file.path,
                     ))
-                    all_findings.append(f_data)
-
-                if file_scores:
-                    all_scores.append(file_scores)
 
                 if db_file:
                     db_file.is_analyzed = True
 
-                files_done += 1
-                review.progress = int((files_done / total) * 90)
-                review.progress_message = f"Analyzed {files_done}/{total} files"
-                review.files_analyzed = files_done
-                review.total_findings = len(all_findings)
+                next_files_done = files_done + 1
+                review.progress = int((next_files_done / total) * 90)
+                review.progress_message = f"Analyzed {next_files_done}/{total} files"
+                review.files_analyzed = next_files_done
+                review.total_findings = len(all_findings) + len(file_findings)
                 await db.commit()
+
+                all_findings.extend(file_findings)
+                if file_scores:
+                    all_scores.append(file_scores)
+                files_done = next_files_done
 
             except Exception as exc:
                 logger.error("Error processing file result", error=str(exc))

@@ -13,6 +13,10 @@ from app.repositories.base import BaseRepository
 class FindingRepository(BaseRepository[Finding]):
     model = Finding
 
+    @staticmethod
+    def _escape_like(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
     async def get_review_findings(
         self,
         review_id: UUID,
@@ -29,7 +33,8 @@ class FindingRepository(BaseRepository[Finding]):
         if category:
             stmt = stmt.where(Finding.category.in_(category))
         if file_path:
-            stmt = stmt.where(Finding.file_path.ilike(f"%{file_path}%"))
+            escaped_path = self._escape_like(file_path)
+            stmt = stmt.where(Finding.file_path.ilike(f"%{escaped_path}%", escape="\\"))
 
         stmt = stmt.order_by(
             Finding.severity.desc(),  # critical first
@@ -84,6 +89,7 @@ class FindingRepository(BaseRepository[Finding]):
         from app.models.repository import Repository
         from app.models.project import Project
 
+        escaped_query = self._escape_like(query)
         stmt = (
             select(Finding)
             .join(Review, Finding.review_id == Review.id)
@@ -91,7 +97,7 @@ class FindingRepository(BaseRepository[Finding]):
             .join(Project, Repository.project_id == Project.id)
             .where(
                 Project.owner_id == user_id,
-                Finding.title.ilike(f"%{query}%"),
+                Finding.title.ilike(f"%{escaped_query}%", escape="\\"),
             )
         )
         if severity:
@@ -102,3 +108,34 @@ class FindingRepository(BaseRepository[Finding]):
         stmt = stmt.offset(skip).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
+
+    async def count_search_findings(
+        self,
+        user_id: UUID,
+        query: str,
+        severity: Optional[list[str]] = None,
+        category: Optional[list[str]] = None,
+    ) -> int:
+        from app.models.review import Review
+        from app.models.repository import Repository
+        from app.models.project import Project
+
+        escaped_query = self._escape_like(query)
+        stmt = (
+            select(func.count())
+            .select_from(Finding)
+            .join(Review, Finding.review_id == Review.id)
+            .join(Repository, Review.repository_id == Repository.id)
+            .join(Project, Repository.project_id == Project.id)
+            .where(
+                Project.owner_id == user_id,
+                Finding.title.ilike(f"%{escaped_query}%", escape="\\"),
+            )
+        )
+        if severity:
+            stmt = stmt.where(Finding.severity.in_(severity))
+        if category:
+            stmt = stmt.where(Finding.category.in_(category))
+
+        result = await self.db.execute(stmt)
+        return result.scalar_one()

@@ -19,9 +19,8 @@ def analyze_single_file_task(self, review_id: str, file_path: str) -> dict:
 
 async def _run(task, review_id: str, file_path: str) -> dict:
     """Analyze a single file and store findings."""
-    from app.db.session import AsyncSessionLocal
+    from app.db.session import worker_session
     from app.models.finding import Finding
-    from app.models.ai_response import AIResponse
     from app.repositories.review_repo import ReviewRepository
     from app.repositories.repository_repo import RepositoryRepository
     from app.ai.tokenharbor_client import TokenHarborClient
@@ -31,7 +30,7 @@ async def _run(task, review_id: str, file_path: str) -> dict:
     from app.utils.file_scanner import read_file_content, safe_repository_file
     from app.utils.language_detector import detect_language
 
-    async with AsyncSessionLocal() as db:
+    async with worker_session() as db:
         review_repo = ReviewRepository(db)
         repo_repo = RepositoryRepository(db)
         ai_client = TokenHarborClient()
@@ -50,7 +49,7 @@ async def _run(task, review_id: str, file_path: str) -> dict:
             return {"error": f"File not found: {file_path}"}
 
         db_file = await repo_repo.get_file_by_path(repository.id, file_path)
-        content = read_file_content(abs_path)
+        content = await asyncio.to_thread(read_file_content, abs_path)
         language = detect_language(file_path) or "unknown"
 
         findings_data: list[dict] = []
@@ -104,5 +103,6 @@ async def _run(task, review_id: str, file_path: str) -> dict:
                 file_path=file_path,
             ))
 
+        review.total_findings = (review.total_findings or 0) + len(findings_data)
         await db.commit()
         return {"file": file_path, "findings": len(findings_data)}

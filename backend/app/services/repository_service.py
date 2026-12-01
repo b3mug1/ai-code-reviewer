@@ -59,12 +59,15 @@ class RepositoryService:
             upload_dir.mkdir(parents=True, exist_ok=True)
             zip_path = upload_dir / "upload.zip"
             size = 0
-            with zip_path.open("wb") as output:
+            output = await asyncio.to_thread(zip_path.open, "wb")
+            try:
                 while chunk := await upload.read(1024 * 1024):
                     size += len(chunk)
                     if size > settings.max_upload_size_bytes:
                         raise FileTooLargeException(settings.MAX_UPLOAD_SIZE_MB)
-                    output.write(chunk)
+                    await asyncio.to_thread(output.write, chunk)
+            finally:
+                await asyncio.to_thread(output.close)
 
             await asyncio.to_thread(validate_zip, zip_path)
             extracted_dir = await asyncio.to_thread(safe_extract, zip_path, upload_dir / "extracted")

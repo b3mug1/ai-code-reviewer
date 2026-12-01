@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -34,28 +34,46 @@ export default function ReviewDetailPage() {
   const [stats, setStats]                     = useState<FindingStats | null>(null);
   const [selectedSeverity, setSelectedSeverity] = useState<string[]>([]);
   const [loading, setLoading]                 = useState(true);
+  const [cancelling, setCancelling]           = useState(false);
+  const findingsReqRef                        = useRef(0);
   const reviewStatus = review?.status;
+
+  const loadFindings = useCallback(async (severities: string[]) => {
+    const reqId = ++findingsReqRef.current;
+    try {
+      const fData = await reviewsApi.getFindings(id, {
+        severity: severities.length ? severities : undefined,
+        size: 200,
+      });
+      if (reqId === findingsReqRef.current) {
+        setFindings(fData.items);
+        setStats(fData.stats);
+      }
+    } catch {
+      if (reqId === findingsReqRef.current) {
+        toast.error("Failed to load findings");
+      }
+    }
+  }, [id]);
 
   const loadReview = useCallback(async () => {
     try {
       const data = await reviewsApi.get(id);
       setReview(data);
-      if (data.status === "completed" || data.total_findings > 0) {
-        const fData = await reviewsApi.getFindings(id, {
-          severity: selectedSeverity.length ? selectedSeverity : undefined,
-          size: 200,
-        });
-        setFindings(fData.items);
-        setStats(fData.stats);
-      }
     } catch {
       toast.error("Failed to load review details");
     } finally {
       setLoading(false);
     }
-  }, [id, selectedSeverity]);
+  }, [id]);
 
   useEffect(() => { if (id) void loadReview(); }, [id, loadReview]);
+
+  useEffect(() => {
+    if (id && review && (review.status === "completed" || review.total_findings > 0)) {
+      void loadFindings(selectedSeverity);
+    }
+  }, [id, review?.status, review?.total_findings, selectedSeverity, loadFindings]);
 
   // Real-time polling
   useEffect(() => {
@@ -64,7 +82,7 @@ export default function ReviewDetailPage() {
       try {
         const prog = await reviewsApi.getProgress(id);
         setReview((prev) => prev ? { ...prev, ...prog } : null);
-        if (prog.status === "completed" || prog.status === "failed") {
+        if (prog.status === "completed" || prog.status === "failed" || prog.status === "cancelled") {
           clearInterval(interval);
           void loadReview();
         }
@@ -75,6 +93,19 @@ export default function ReviewDetailPage() {
     }, 2000);
     return () => clearInterval(interval);
   }, [id, reviewStatus, loadReview]);
+
+  const handleCancel = async () => {
+    setCancelling(true);
+    try {
+      await reviewsApi.cancel(id);
+      toast.success("Review cancelled");
+      void loadReview();
+    } catch {
+      toast.error("Failed to cancel review");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const toggleSeverity = (sev: string) =>
     setSelectedSeverity((prev) =>
@@ -89,7 +120,21 @@ export default function ReviewDetailPage() {
     );
   }
 
-  if (!review) return null;
+  if (!review) {
+    return (
+      <div className="max-w-xl mx-auto py-16 text-center space-y-4">
+        <p className="text-sm text-muted-foreground">Review not found or failed to load.</p>
+        <button
+          type="button"
+          onClick={() => router.push("/reviews")}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Reviews
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -121,6 +166,18 @@ export default function ReviewDetailPage() {
           </p>
         </div>
 
+        {(review.status === "running" || review.status === "pending") && (
+          <button
+            type="button"
+            disabled={cancelling}
+            onClick={handleCancel}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+          >
+            <XCircle className="w-3.5 h-3.5" />
+            {cancelling ? "Cancelling..." : "Cancel Review"}
+          </button>
+        )}
+
         {review.status === "completed" && (
           <div className="flex items-center gap-3">
             <Link
@@ -147,6 +204,18 @@ export default function ReviewDetailPage() {
             total_findings: review.total_findings,
           }}
         />
+      )}
+
+      {/* ── Cancelled ── */}
+      {review.status === "cancelled" && (
+        <div className="p-4 rounded-xl text-sm border border-border bg-muted/40">
+          <p className="font-bold flex items-center gap-2 text-muted-foreground">
+            <XCircle className="w-4 h-4" /> Analysis Cancelled
+          </p>
+          <p className="text-xs mt-1 text-muted-foreground">
+            This review was cancelled before completion.
+          </p>
+        </div>
       )}
 
       {/* ── Failed ── */}

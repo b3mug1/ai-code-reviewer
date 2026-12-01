@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -34,7 +34,7 @@ class Repository(Base):
     original_filename: Mapped[str | None] = mapped_column(String(512), nullable=True)
     language_stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {lang: file_count}
     total_files: Mapped[int] = mapped_column(Integer, default=0)
-    total_size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    total_size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

@@ -43,7 +43,7 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen bg-background flex">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
-      <div className="flex min-w-0 flex-1 flex-col lg:ml-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:ml-60">
         <TopBar onMenu={() => setMenuOpen(true)} />
         <main className="flex-1 px-5 py-7 sm:px-8 sm:py-9">{children}</main>
       </div>

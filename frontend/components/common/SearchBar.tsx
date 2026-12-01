@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -13,6 +13,10 @@ interface SearchBarProps {
 export function SearchBar({ initialQuery = "", onSearch, placeholder = "Search repositories, files, findings..." }: SearchBarProps) {
   const [query, setQuery] = useState(initialQuery);
   const router = useRouter();
+
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +41,7 @@ export function SearchBar({ initialQuery = "", onSearch, placeholder = "Search r
       {query && (
         <button
           type="button"
+          aria-label="Clear search"
           onClick={() => { setQuery(""); onSearch?.(""); }}
           className="absolute right-3 text-muted-foreground hover:text-foreground"
         >

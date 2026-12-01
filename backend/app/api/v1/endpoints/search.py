@@ -23,24 +23,33 @@ async def global_search(
 ):
     """Global search across repositories, files, and findings."""
     results: list[SearchResult] = []
+    total_count = 0
     skip = (page - 1) * size
+    escaped_q = FindingRepository._escape_like(q)
 
     search_scope = scope or ["repositories", "findings", "files"]
 
     # Search repositories
     if "repositories" in search_scope:
-        from sqlalchemy import select
+        from sqlalchemy import func, select
         from app.models.repository import Repository
         from app.models.project import Project
-        from sqlalchemy import and_
 
+        repo_where = (
+            Project.owner_id == current_user.id,
+            Repository.name.ilike(f"%{escaped_q}%", escape="\\"),
+        )
+        total_count += await db.scalar(
+            select(func.count())
+            .select_from(Repository)
+            .join(Project, Repository.project_id == Project.id)
+            .where(*repo_where)
+        ) or 0
         repo_result = await db.execute(
             select(Repository)
             .join(Project, Repository.project_id == Project.id)
-            .where(
-                Project.owner_id == current_user.id,
-                Repository.name.ilike(f"%{q}%"),
-            )
+            .where(*repo_where)
+            .offset(skip)
             .limit(size)
         )
         for repo in repo_result.scalars().all():
@@ -57,6 +66,12 @@ async def global_search(
     # Search findings
     if "findings" in search_scope:
         finding_repo = FindingRepository(db)
+        total_count += await finding_repo.count_search_findings(
+            user_id=current_user.id,
+            query=q,
+            severity=severity,
+            category=category,
+        )
         findings = await finding_repo.search_findings(
             user_id=current_user.id,
             query=q,
@@ -83,19 +98,28 @@ async def global_search(
 
     # Search files
     if "files" in search_scope:
-        from sqlalchemy import select
+        from sqlalchemy import func, select
         from app.models.file import RepositoryFile
         from app.models.repository import Repository
         from app.models.project import Project
 
+        file_where = (
+            Project.owner_id == current_user.id,
+            RepositoryFile.path.ilike(f"%{escaped_q}%", escape="\\"),
+        )
+        total_count += await db.scalar(
+            select(func.count())
+            .select_from(RepositoryFile)
+            .join(Repository, RepositoryFile.repository_id == Repository.id)
+            .join(Project, Repository.project_id == Project.id)
+            .where(*file_where)
+        ) or 0
         file_result = await db.execute(
             select(RepositoryFile)
             .join(Repository, RepositoryFile.repository_id == Repository.id)
             .join(Project, Repository.project_id == Project.id)
-            .where(
-                Project.owner_id == current_user.id,
-                RepositoryFile.path.ilike(f"%{q}%"),
-            )
+            .where(*file_where)
+            .offset(skip)
             .limit(size)
         )
         for f in file_result.scalars().all():
@@ -113,4 +137,4 @@ async def global_search(
                 )
             )
 
-    return SearchResponse(query=q, results=results, total=len(results))
+    return SearchResponse(query=q, results=results, total=total_count)

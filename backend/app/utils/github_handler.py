@@ -73,12 +73,15 @@ async def download_repo_via_api(
 
                 zip_path = dest_dir / "repo.zip"
                 size = 0
-                with open(zip_path, "wb") as f:
+                f = await asyncio.to_thread(open, zip_path, "wb")
+                try:
                     async for chunk in resp.aiter_bytes(chunk_size=8192):
                         size += len(chunk)
                         if size > settings.max_upload_size_bytes:
                             raise FileTooLargeException(settings.MAX_UPLOAD_SIZE_MB)
-                        f.write(chunk)
+                        await asyncio.to_thread(f.write, chunk)
+                finally:
+                    await asyncio.to_thread(f.close)
 
     except httpx.ConnectError:
         raise AppException("Cannot connect to GitHub. Check internet connection.", status_code=503)

@@ -1,37 +1,39 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { CheckCircle2, Clock, XCircle, Loader2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ReviewProgress, ReviewStatus } from "@/types";
+import type { ReviewProgress as ReviewProgressData, ReviewStatus } from "@/types";
 
-const statusConfig: Record<ReviewStatus, {
-  label: string;
-  color: string;
-  icon: React.ElementType;
-  bgColor: string;
-}> = {
+const statusConfig: Record<
+  ReviewStatus,
+  {
+    label: string;
+    color: string;
+    icon: React.ElementType;
+    bgColor: string;
+  }
+> = {
   pending: {
     label: "Queued",
-    color: "text-blue-400",
+    color: "text-sky-500",
     icon: Clock,
-    bgColor: "bg-blue-500/10",
+    bgColor: "bg-sky-500/10",
   },
   running: {
     label: "Analyzing",
-    color: "text-yellow-400",
+    color: "text-primary",
     icon: Loader2,
-    bgColor: "bg-yellow-500/10",
+    bgColor: "bg-primary/10",
   },
   completed: {
     label: "Completed",
-    color: "text-green-400",
+    color: "text-emerald-500",
     icon: CheckCircle2,
-    bgColor: "bg-green-500/10",
+    bgColor: "bg-emerald-500/10",
   },
   failed: {
     label: "Failed",
-    color: "text-red-400",
+    color: "text-red-500",
     icon: XCircle,
     bgColor: "bg-red-500/10",
   },
@@ -44,7 +46,7 @@ const statusConfig: Record<ReviewStatus, {
 };
 
 interface ReviewProgressProps {
-  progress: ReviewProgress;
+  progress: ReviewProgressData;
   compact?: boolean;
 }
 
@@ -57,63 +59,58 @@ export function ReviewProgress({ progress, compact = false }: ReviewProgressProp
     return (
       <div className="flex items-center gap-2">
         <Icon
-          className={cn("w-4 h-4", config.color, progress.status === "running" && "animate-spin")}
+          className={cn(
+            "h-4 w-4",
+            config.color,
+            progress.status === "running" && "animate-spin"
+          )}
         />
         <span className={cn("text-sm font-medium", config.color)}>{config.label}</span>
         {isRunning && (
-          <span className="text-xs text-muted-foreground">{progress.progress}%</span>
+          <span className="font-mono text-xs text-muted-foreground">{progress.progress}%</span>
         )}
       </div>
     );
   }
 
   return (
-    <div className="bg-card rounded-xl border border-border p-6">
-      <div className="flex items-center gap-4 mb-5">
-        <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center", config.bgColor)}>
+    <div className="rounded-xl border border-border bg-card p-6">
+      <div className="mb-5 flex items-center gap-4">
+        <div className={cn("flex h-11 w-11 items-center justify-center rounded-xl", config.bgColor)}>
           <Icon
-            className={cn("w-6 h-6", config.color, progress.status === "running" && "animate-spin")}
+            className={cn(
+              "h-5 w-5",
+              config.color,
+              progress.status === "running" && "animate-spin"
+            )}
           />
         </div>
-        <div>
-          <h3 className="text-base font-semibold text-foreground">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-base font-semibold text-foreground">
             Analysis {config.label}
           </h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {progress.progress_message || `${progress.progress}% complete`}
           </p>
         </div>
-        <div className="ml-auto text-right">
-          <p className={cn("text-2xl font-bold", config.color)}>{progress.progress}%</p>
+        <div className="text-right">
+          <p className={cn("font-display text-2xl font-bold tabular-nums", config.color)}>
+            {progress.progress}%
+          </p>
         </div>
       </div>
 
-      {/* Progress bar */}
-      <div className="h-2.5 bg-muted rounded-full overflow-hidden">
-        <motion.div
-          className={cn(
-            "h-full rounded-full transition-all",
-            progress.status === "completed" ? "bg-green-500" :
-            progress.status === "failed" ? "bg-red-500" :
-            progress.status === "cancelled" ? "bg-muted-foreground" :
-            "bg-primary"
-          )}
-          initial={{ width: 0 }}
-          animate={{ width: `${progress.progress}%` }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
+      {/* Progress Track */}
+      <div className="h-2 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full rounded-full bg-primary transition-all duration-500 ease-out"
+          style={{ width: `${Math.max(0, Math.min(100, progress.progress))}%` }}
         />
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 mt-5">
-        <div className="bg-muted/30 rounded-lg p-3 text-center">
-          <p className="text-xl font-bold text-foreground">{progress.files_analyzed}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Files analyzed</p>
-        </div>
-        <div className="bg-muted/30 rounded-lg p-3 text-center">
-          <p className="text-xl font-bold text-foreground">{progress.total_findings}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Issues found</p>
-        </div>
+      <div className="mt-4 flex items-center justify-between font-mono text-xs text-muted-foreground">
+        <span>{progress.files_analyzed} files analyzed</span>
+        <span>{progress.total_findings} findings detected</span>
       </div>
     </div>
   );

@@ -58,8 +58,11 @@ export default function ReviewsListPage() {
               <Link key={rev.id} href={`/reviews/${rev.id}`}>
                 <div className="p-4 hover:bg-muted/30 transition-colors flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-mono text-xs font-bold text-primary flex-shrink-0">
-                      {rev.model_used.split(":")[0]}
+                    <div
+                      title={rev.model_used}
+                      className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-mono text-[11px] font-bold text-primary flex-shrink-0 overflow-hidden px-1"
+                    >
+                      {rev.model_used.split(":")[0].slice(0, 4).toUpperCase()}
                     </div>
 
                     <div className="min-w-0">

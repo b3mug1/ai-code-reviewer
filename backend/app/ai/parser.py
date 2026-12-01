@@ -60,6 +60,11 @@ def parse_file_review(raw_response: str, file_path: str) -> dict[str, Any]:
         # Try to salvage partial JSON
         data = _try_partial_json(json_str)
 
+    if isinstance(data, list):
+        data = {"findings": data}
+    elif not isinstance(data, dict):
+        return _empty_review()
+
     return _normalize_review(data)
 
 
@@ -74,7 +79,13 @@ def parse_chunk_review(raw_response: str, start_line: int) -> list[dict[str, Any
     except json.JSONDecodeError:
         data = _try_partial_json(json_str)
 
-    findings = data.get("findings", [])
+    if isinstance(data, list):
+        findings = data
+    elif isinstance(data, dict):
+        findings = data.get("findings", [])
+    else:
+        findings = []
+
     if not isinstance(findings, list):
         findings = []
 
@@ -129,15 +140,33 @@ def _normalize_finding(f: dict[str, Any]) -> dict[str, Any]:
     return {
         "severity": severity,
         "category": category,
-        "title": str(f.get("title", "Code issue"))[:512],
-        "description": str(f.get("description", ""))[:4000],
-        "why_problem": str(f.get("why_problem", ""))[:2000] or None,
-        "suggestion": str(f.get("suggestion", ""))[:2000] or None,
-        "code_example": str(f.get("code_example", ""))[:4000] or None,
-        "line_start": int(line_start) if line_start is not None else None,
-        "line_end": int(line_end) if line_end is not None else None,
-        "confidence": min(1.0, max(0.0, float(f.get("confidence", 0.8)))),
+        "title": str(f.get("title") or "Code issue")[:512],
+        "description": str(f.get("description") or "")[:4000],
+        "why_problem": str(f.get("why_problem") or "")[:2000] or None,
+        "suggestion": str(f.get("suggestion") or "")[:2000] or None,
+        "code_example": str(f.get("code_example") or "")[:4000] or None,
+        "line_start": _safe_int(line_start),
+        "line_end": _safe_int(line_end),
+        "confidence": _safe_confidence(f.get("confidence", 0.8)),
     }
+
+
+def _safe_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_confidence(value: Any) -> float:
+    if value is None or isinstance(value, bool):
+        return 0.8
+    try:
+        return min(1.0, max(0.0, float(value)))
+    except (TypeError, ValueError):
+        return 0.8
 
 
 def _clamp_score(value: Any) -> float:

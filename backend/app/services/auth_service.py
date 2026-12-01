@@ -76,8 +76,8 @@ class AuthService:
         except (PyJWTError, ValueError, TypeError):
             raise UnauthorizedException("Invalid or expired refresh token")
 
-        async with Redis.from_url(settings.REDIS_URL) as redis:
-            stored_user = await redis.getdel(f"refresh:{token_id}")
+        redis = _get_redis()
+        stored_user = await redis.getdel(f"refresh:{token_id}")
         if stored_user is None or stored_user.decode() != user_id:
             raise UnauthorizedException("Refresh token has already been used or revoked")
 
@@ -95,16 +95,26 @@ class AuthService:
                 return
         except PyJWTError:
             return
-        async with Redis.from_url(settings.REDIS_URL) as redis:
-            await redis.delete(f"refresh:{payload['jti']}")
+        redis = _get_redis()
+        await redis.delete(f"refresh:{payload['jti']}")
 
     async def _build_tokens(self, user: User) -> TokenResponse:
         access_token = create_access_token(data={"sub": str(user.id), "jti": str(uuid4())})
         token_id = str(uuid4())
         refresh_token = create_refresh_token(data={"sub": str(user.id), "jti": token_id})
-        async with Redis.from_url(settings.REDIS_URL) as redis:
-            await redis.setex(
-                f"refresh:{token_id}", settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-                str(user.id),
-            )
+        redis = _get_redis()
+        await redis.setex(
+            f"refresh:{token_id}", settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+            str(user.id),
+        )
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+
+
+_redis_client: Redis | None = None
+
+
+def _get_redis() -> Redis:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = Redis.from_url(settings.REDIS_URL)
+    return _redis_client
